@@ -21,7 +21,7 @@ enum Network {
     }()
     static func json(_ url:String,_ body:Object?=nil,token:String?=nil) async throws -> Object {
         guard let u=URL(string:url),u.scheme=="https",let host=u.host,
-              ["locket-4252a.firebaseapp.com","identitytoolkit.googleapis.com","securetoken.googleapis.com","firestore.googleapis.com","api.locketcamera.com"].contains(host)
+              ["locket-4252a.firebaseapp.com","identitytoolkit.googleapis.com","firestore.googleapis.com","api.locketcamera.com"].contains(host)
         else {throw Issue("Địa chỉ dịch vụ không hợp lệ.")}
         var r=URLRequest(url:u)
         if let token {
@@ -30,15 +30,8 @@ enum Network {
         }
         if let body {
             r.httpMethod="POST"
-            if host=="securetoken.googleapis.com" {
-                var q=URLComponents()
-                q.queryItems=body.map{URLQueryItem(name:$0.key,value:$0.value as? String)}
-                r.httpBody=Data((q.percentEncodedQuery ?? "").replacingOccurrences(of:"+",with:"%2B").utf8)
-                r.setValue("application/x-www-form-urlencoded",forHTTPHeaderField:"Content-Type")
-            } else {
-                r.httpBody=try JSONSerialization.data(withJSONObject:body)
-                r.setValue("application/json",forHTTPHeaderField:"Content-Type")
-            }
+            r.httpBody=try JSONSerialization.data(withJSONObject:body)
+            r.setValue("application/json",forHTTPHeaderField:"Content-Type")
         }
         let (data,response)=try await client.data(for:r)
         let status=(response as? HTTPURLResponse)?.statusCode ?? 0
@@ -95,11 +88,13 @@ struct RemotePhoto:Identifiable {
     @Published var busy=false
     @Published var message=""
     @Published var photos=[RemotePhoto]()
+    @Published var avatars=[String:RemotePhoto]()
     @Published var names=[String:String]()
     @Published var contacts=[String]()
     @Published var last:Date?
     @Published var feedOK=false
-    private var key="",uid="",token="",refresh=""
+    private var uid="",token=""
+    private var expiryTask: Task<Void,Never>?
     private var expiry=Date.distantPast
     private var generation=UUID()
     @Published var progress=""
@@ -160,7 +155,7 @@ struct RemotePhoto:Identifiable {
             }
         } while true
     }
-    func viewers(_ photo:RemotePhoto) async throws -> [String] {
+    func viewers(_ photo:RemotePhoto) async throws -> [History.Viewer] {
         guard signed,!uid.isEmpty,photo.author==uid,!photo.id.contains("://"),photos.contains(where:{$0.id==photo.id && $0.author==uid}) else {throw Issue("Chỉ xem được bài của chính bạn có mã Locket.")}
         let g=generation
         let result=try await Network.json("https://api.locketcamera.com/getMomentViews",["data":["moment_uid":photo.id]],token:token)
@@ -171,8 +166,8 @@ struct RemotePhoto:Identifiable {
         receipt=nil;dates=[:];known=[];friendError="";friendsReady=false;loadingFriends=false
         progress="";historyDone=false;historyError="";cursor=nil;pages=[];skipped=0
         generation=UUID()
-        signed=false;busy=false;message="";photos=[];names=[:];contacts=[];last=nil;feedOK=false
-        key="";uid="";token="";refresh="";expiry = .distantPast
+        signed=false;busy=false;message="";photos=[];avatars=[:];names=[:];contacts=[];last=nil;feedOK=false
+        expiryTask?.cancel();expiryTask=nil;uid="";token="";expiry = .distantPast
     }
     func login(_ email:String,_ password:String) async {
         guard !busy,!signed else{return}
@@ -184,8 +179,16 @@ struct RemotePhoto:Identifiable {
             guard generation==g else{return}
             let auth=try await Network.json("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key="+k,["email":email,"password":password,"returnSecureToken":true])
             guard generation==g else{return}
-            guard let id=auth["localId"] as? String,id.range(of:"^[A-Za-z0-9_-]+$",options:.regularExpression) != nil,let bearer=auth["idToken"] as? String,let renewal=auth["refreshToken"] as? String else {throw Issue("Cần xác minh thêm trong Locket trên iPhone.")}
-            key=k;uid=id;token=bearer;refresh=renewal;expiry=Date().addingTimeInterval(3200)
+            guard let id=auth["localId"] as? String,id.range(of:"^[A-Za-z0-9_-]+$",options:.regularExpression) != nil,let bearer=auth["idToken"] as? String else {throw Issue("Cần xác minh thêm trong Locket trên iPhone.")}
+            uid=id;token=bearer
+            let seconds=max(1,min(3300,(Int(auth["expiresIn"] as? String ?? "") ?? 3600)-60))
+            expiry=Date().addingTimeInterval(Double(seconds))
+            expiryTask=Task { [weak self] in
+                do {try await Task.sleep(for:.seconds(seconds))} catch {return}
+                guard let self,self.generation==g else{return}
+                self.logout()
+                self.message="Phiên đã hết hạn. Hãy đăng nhập lại."
+            }
             signed=true;busy=false
             await update()
         } catch {if generation==g {message=error.localizedDescription;busy=false}}
@@ -195,14 +198,7 @@ struct RemotePhoto:Identifiable {
         let g=generation
         busy=true;message=""
         defer {if generation==g {busy=false}}
-        if Date()>=expiry {
-            do {
-                let auth=try await Network.json("https://securetoken.googleapis.com/v1/token?key="+key,["grant_type":"refresh_token","refresh_token":refresh])
-                guard g==generation else{return}
-                guard auth["user_id"] as? String==uid,let t=auth["id_token"] as? String,let r=auth["refresh_token"] as? String else {throw Issue("Phiên đã hết hạn.")}
-                token=t;refresh=r;expiry=Date().addingTimeInterval(3200)
-            } catch {if g==generation {logout();message="Phiên hết hạn. Hãy đăng nhập lại."};return}
-        }
+        guard Date()<expiry else {logout();message="Phiên đã hết hạn. Hãy đăng nhập lại.";return}
         async let friendsJob:Void=readFriends()
         await readMoments(g)
         await friendsJob
@@ -251,6 +247,9 @@ struct RemotePhoto:Identifiable {
                 guard g==generation else{return}
                 let root=profile["result"] as? Object ?? profile
                 let data=root["data"] as? Object ?? root
+                if let raw=(data["profile_picture_url"] ?? data["profilePictureUrl"] ?? data["photo_url"]) as? String {
+                    avatars[friend]=RemotePhoto(["thumbnail_url":raw])
+                }
                 let first=(data["first_name"] ?? data["firstName"]) as? String ?? ""
                 let family=(data["last_name"] ?? data["lastName"]) as? String ?? ""
                 let label=(first+" "+family).trimmingCharacters(in:.whitespaces)
@@ -264,7 +263,7 @@ extension Account {
     func publish(_ image:CGImage,caption:String,owner:String) async throws {
         guard receipt==nil else {throw Issue("Hãy kiểm tra bài trước khi gửi lại.")}
         guard signed,uid==owner,!uid.isEmpty,!posting else {throw Issue("Hãy đăng nhập lại và kiểm tra tài khoản.")}
-        guard Date()<expiry else {throw Issue("Phiên cần làm mới. Mở tab trái tim, nhấn làm mới rồi quay lại ảnh.")}
+        guard Date()<expiry else {throw Issue("Phiên đã hết hạn. Hãy đăng nhập lại.")}
         let g=generation
         posting=true
         defer {posting=false}
@@ -328,14 +327,16 @@ struct ThreadSummary:Identifiable {
 }
 struct ChatLine:Identifiable {
     let id:String,sender:String,text:String
+    let photo:RemotePhoto?
     let time:Date?
     init?(_ doc:Object) {
         guard let key=doc["name"] as? String,let fields=doc["fields"] as? [String:Object] else{return nil}
         let f=fields.mapValues(History.decode)
         id=key; sender=f["sender"] as? String ?? ""
+        photo=RemotePhoto(f["moment"] as? Object ?? f)
         let body=f["body"] as? String ?? ""
         let reactions=(f["reactions"] as? [Object] ?? []).compactMap{$0["emoji"] as? String}.joined()
-        text=(body.isEmpty ? "Tin nhắn đa phương tiện":body)+(reactions.isEmpty ? "":"  "+reactions)
+        text=(body.isEmpty && photo==nil ? "Tin nhắn đa phương tiện":body)+(reactions.isEmpty ? "":"  "+reactions)
         time=(f["created_at"] as? Double).map(Date.init(timeIntervalSince1970:))
     }
 }
@@ -353,5 +354,31 @@ extension Account {
         try Task.checkCancellation()
         guard g==generation else{throw CancellationError()}
         return (data["documents"] as? [Object] ?? [],data["nextPageToken"] as? String)
+    }
+}
+
+extension ThreadSummary {
+    func recipient(_ me:String)->String? {
+        let others=members.filter{$0 != me}
+        guard others.count==1,!others[0].isEmpty else{return nil}
+        return others[0]
+    }
+}
+extension Account {
+    func sendChat(_ thread:ThreadSummary,text:String) async throws {
+        let g=generation
+        let msg=text.trimmingCharacters(in:.whitespacesAndNewlines)
+        guard signed,Date()<expiry,let receiver=thread.recipient(uid),!msg.isEmpty else {throw Issue("Cần đăng nhập và chọn hội thoại cá nhân.")}
+        let body:Object=["receiver_uid":receiver,"msg":msg,"moment_uid":NSNull(),"from_memory":false,
+                         "intensity":["value":"0","@type":"type.googleapis.com/google.protobuf.Int64Value"],
+                         "client_token":UUID().uuidString]
+        let reply=try await Network.json("https://api.locketcamera.com/sendChatMessageV2",["data":body],token:token)
+        guard generation==g else{throw CancellationError()}
+        let root=reply["result"] as? Object ?? reply
+        let data=root["data"] as? Object ?? root
+        let conversation=data["conversation_uid"] as? String
+        guard ![reply,root,data].contains(where:{$0["error"] != nil || $0["success"] as? Bool == false || ($0["status"] as? Int ?? 0)>=400}),
+              conversation==thread.id || (conversation==nil && !(data["msg_id"] as? String ?? "").isEmpty)
+        else {throw Issue("Chưa xác nhận được tin nhắn.")}
     }
 }
