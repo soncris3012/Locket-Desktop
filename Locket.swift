@@ -155,7 +155,7 @@ struct RemotePhoto:Identifiable {
             }
         } while true
     }
-    func viewers(_ photo:RemotePhoto) async throws -> [String] {
+    func viewers(_ photo:RemotePhoto) async throws -> [History.Viewer] {
         guard signed,!uid.isEmpty,photo.author==uid,!photo.id.contains("://"),photos.contains(where:{$0.id==photo.id && $0.author==uid}) else {throw Issue("Chỉ xem được bài của chính bạn có mã Locket.")}
         let g=generation
         let result=try await Network.json("https://api.locketcamera.com/getMomentViews",["data":["moment_uid":photo.id]],token:token)

@@ -371,7 +371,7 @@ struct LocketView:View {
                 if account.signed {
                     Button {work=Task{await account.update()}} label:{Image(systemName:"arrow.clockwise").pill()}.disabled(account.busy).help("Đồng bộ ngay")
                     Button("Đăng xuất"){work?.cancel();account.logout();author="";selection=nil;email="";people=false}.pill()
-                } else {Text("Sona 1.10").foregroundStyle(.secondary)}
+                } else {Text("Sona 1.11").foregroundStyle(.secondary)}
             }
             if !account.message.isEmpty {Text(account.message).foregroundStyle(.orange).textSelection(.enabled).fixedSize(horizontal:false,vertical:true)}
             if !account.signed {
@@ -454,7 +454,7 @@ struct MomentPanel:View {
     @ObservedObject var db:Store
     let photo:RemotePhoto
     @Environment(\.dismiss) var dismiss
-    @State var viewers:[String]?
+    @State var viewers:[History.Viewer]?
     @State var note=""
     @State var loading=false
     @State var player:AVPlayer?
@@ -487,12 +487,20 @@ struct MomentPanel:View {
                     if !note.isEmpty {Text(note).foregroundStyle(.orange).fixedSize(horizontal:false,vertical:true)}
                     if let viewers {
                         Text("Locket trả về "+String(viewers.count)+" người xem").font(.headline)
-                        ForEach(viewers,id:\.self) {id in
+                        ForEach(viewers) { v in
                             HStack {
-                                Image(systemName:"person.crop.circle.fill").foregroundStyle(pink)
-                                Text(account.names[id] ?? "Tài khoản …"+String(id.suffix(6)))
+                                if let avatar=account.avatars[v.id] {HistoryTile(photo:avatar).frame(width:34,height:34).clipShape(Circle())}
+                                else {Image(systemName:"person.crop.circle.fill").foregroundStyle(pink)}
+                                VStack(alignment:.leading){
+                                    Text(account.names[v.id] ?? "Tài khoản …"+String(v.id.suffix(6)))
+                                    Text(v.last.map{"Xem lần cuối · "+$0.formatted()} ?? v.observed.map{"Ghi nhận · "+$0.formatted()} ?? "Không có thời gian xem").font(.caption).foregroundStyle(.secondary)
+                                }
                                 Spacer()
+                                Text(v.count.map{String($0)+" lượt"} ?? "Đã xem").font(.caption).foregroundStyle(pink)
                             }.padding(6)
+                        }
+                        if viewers.contains(where:{$0.count==nil || $0.last==nil}){
+                            Text("Ghi nhận có thể là lần xem đầu. Đã xem nghĩa là chưa có số lượt riêng.").font(.caption).foregroundStyle(.secondary)
                         }
                     }
                 }

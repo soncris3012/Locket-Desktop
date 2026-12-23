@@ -14,7 +14,10 @@ import Foundation
  precondition(History.merge(items,[older,older]).count==2)
  precondition(History.page("url","a+/=").hasSuffix("a%2B%2F%3D"))
  let users=try History.viewers(["result":["data":["moment_views":[["uid":"a"],["viewer_uid":"a"],["user":"b"]]]]])
- precondition(users==["a","b"])
+ precondition(users.map{$0.id}==["a","b"] && users[0].count==nil)
+ let testViews=try History.viewers(["views_count":99,"views":[["uid":"x","view_count":4,"last_viewed_at":"2026-12-23T09:00:00Z"],["uid":"x","view_count":4,"last_viewed_at":["seconds":100]]]])
+ precondition(testViews.count==1 && testViews[0].count==4 && testViews[0].last==ISO8601DateFormatter().date(from:"2026-12-23T09:00:00Z"))
+ print("PASS viewer counts and latest explicit view")
  precondition((try? History.viewers(["error":"denied"]))==nil)
  precondition(RemotePhoto(["videoUrl":"https://cdn.locketcamera.com/video"])?.video != nil)
  let thread:Object=["name":"users/me/conversations/abc","fields":["members":["arrayValue":["values":[["stringValue":"me"],["stringValue":"you"]]]],"latest_message":["mapValue":["fields":["body":["stringValue":"hello"]]]]]]

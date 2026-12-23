@@ -28,19 +28,48 @@ enum History {
         var ids=Set<String>()
         return (incoming+current).filter{ids.insert($0.id).inserted}.sorted{($0.date ?? .distantPast)>($1.date ?? .distantPast)}
     }
-    static func viewers(_ response:Object)throws->[String] {
+    struct Viewer:Identifiable {
+        let id:String
+        var count:Int?
+        var last:Date?
+        var observed:Date?
+        var time:Date { last ?? observed ?? .distantPast }
+    }
+    static func viewDate(_ value:Any?)->Date? {
+        let fields=value as? Object
+        let raw=fields?["_seconds"] ?? fields?["seconds"] ?? value
+        if let n=Double(String(describing:raw ?? "")),n.isFinite,n>0,n<8640000000000000 {
+            return Date(timeIntervalSince1970:n<1e11 ? n:n/1000)
+        }
+        guard let text=raw as? String else{return nil}
+        let format=ISO8601DateFormatter()
+        if let d=format.date(from:text){return d}
+        format.formatOptions=[.withInternetDateTime,.withFractionalSeconds]
+        return format.date(from:text)
+    }
+    static func viewers(_ response:Object)throws->[Viewer] {
         let root=response["result"] as? Object ?? response
         let data=root["data"] as? Object ?? root
         guard let a=(data["moment_views"] ?? data["viewers"] ?? data["views"]) as? [Any] else{throw Issue("Locket chưa cung cấp danh sách người xem cho tài khoản này.")}
-        var ids=Set<String>(),out=[String]()
+        guard ![response,root,data].contains(where:{$0["error"] != nil || $0["success"] as? Bool == false || ($0["status"] as? Int ?? 0)>=400}) else{throw Issue("Không có quyền xem.")}
+        if a.isEmpty,let total=(data["views_count"] ?? data["count"]) as? Int,total>0 {throw Issue("Locket chưa cung cấp danh sách người xem.")}
+        var rows=[String:Viewer](), order=[String]()
         for item in a {
             let m=item as? Object ?? [:]
             let user=m["user"] as? Object
             let raw=m["uid"] ?? m["user_uid"] ?? m["viewer_uid"] ?? user?["uid"] ?? m["user"]
-            if let id=(item as? String) ?? (raw as? String),!id.isEmpty,ids.insert(id).inserted {out.append(id)}
+            guard let id=(item as? String) ?? (raw as? String),!id.isEmpty else{continue}
+            if rows[id]==nil {order.append(id)}
+            var v=rows[id] ?? Viewer(id:id)
+            let c=m["view_count"] ?? m["views_count"] ?? m["viewCount"]
+            let number=(c as? Object)?["value"] ?? c
+            if let n=Int(String(describing:number ?? "")),n>(v.count ?? 0){v.count=n}
+            if let d=viewDate(m["last_viewed_at"] ?? m["lastViewedAt"]),d>(v.last ?? .distantPast){v.last=d}
+            if let d=viewDate(m["viewed_at"] ?? m["viewedAt"]),d>(v.observed ?? .distantPast){v.observed=d}
+            rows[id]=v
         }
-        if !a.isEmpty && out.isEmpty {throw Issue("Không đọc được danh sách người xem.")}
-        return out
+        if !a.isEmpty && rows.isEmpty {throw Issue("Không đọc được danh sách người xem.")}
+        return order.compactMap{rows[$0]}.sorted{$0.time>$1.time}
     }
     static func page(_ base:String,_ token:String?) -> String {
         guard let token else{return base}
