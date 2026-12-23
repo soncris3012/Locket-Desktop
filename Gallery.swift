@@ -187,7 +187,7 @@ struct GalleryPost:View {
             if !playback.error.isEmpty{Text(playback.error).font(.caption)}
             if !info.isEmpty{Text(info).font(.caption)}
             if photo.author==account.me{
-                Button("Ai đã xem?"){playback.stop();details=photo}.pill()
+                ActivityButton(account:account,photo:photo){playback.stop()}
             }else if !photo.author.isEmpty {
                 HStack{
                     TextField("Tin nhắn…",text:$draft).textFieldStyle(.plain).onSubmit{submit()}
@@ -251,5 +251,74 @@ struct FeedWheel:NSViewRepresentable {
     static func dismantleNSView(_ view:Surface,coordinator:()){
         if let monitor=view.monitor {NSEvent.removeMonitor(monitor);view.monitor=nil}
         view.action=nil
+    }
+}
+
+struct ActivityButton:View {
+    @ObservedObject var account:Account
+    let photo:RemotePhoto
+    let pause:()->Void
+    @State private var rows=[History.Viewer]()
+    @State private var opened=false
+    @State private var note=""
+    @State private var refresh=0
+    @State private var loading=true
+    func avatar(_ uid:String,_ size:CGFloat)->some View{
+        ZStack{
+            Color.white.opacity(0.12)
+            if let pic=account.avatars[uid]{HistoryTile(photo:pic)}
+            else{Text(String((account.names[uid] ?? "?").prefix(1)))}
+        }.frame(width:size,height:size).clipShape(Circle()).overlay(Circle().stroke(.black.opacity(0.5),lineWidth:2))
+    }
+    var body:some View{
+        Button{pause();opened=true}label:{
+            HStack(spacing:12){
+                Label("Hoạt động",systemImage:"sparkles").font(.headline)
+                HStack(spacing:-8){ForEach(rows.prefix(5)){row in avatar(row.id,32)}}
+            }.padding(.horizontal,16).frame(height:52).background(.thinMaterial,in:Capsule())
+        }.task(id:refresh){
+            loading=true;note=""
+            do{
+                if refresh==0 {try await Task.sleep(for:.milliseconds(320))}
+                rows=try await account.activity(photo)
+            }catch{
+                if Task.isCancelled{return}
+                rows=History.activity([],photo.reactions)
+                note="Chưa tải được danh sách người xem."
+            }
+            loading=false
+        }.sheet(isPresented:$opened){
+            VStack(spacing:12){
+                Capsule().fill(.secondary).frame(width:36,height:5)
+                ZStack{
+                    Text("Hoạt động").font(.title2.bold())
+                    HStack{
+                        Button{refresh+=1}label:{Image(systemName:"arrow.clockwise")}.disabled(loading)
+                        Spacer()
+                        Button{opened=false}label:{Image(systemName:"xmark.circle.fill")}.keyboardShortcut(.cancelAction)
+                    }.buttonStyle(.plain)
+                }
+                if loading{ProgressView()}
+                if !note.isEmpty{Text(note).foregroundStyle(.secondary)}
+                if !loading && note.isEmpty && rows.isEmpty{Text("Chưa có hoạt động")}
+                ScrollView{
+                    LazyVStack(spacing:16){
+                        ForEach(rows){row in
+                            HStack(spacing:12){
+                                avatar(row.id,46)
+                                VStack(alignment:.leading,spacing:4){
+                                    Text(account.names[row.id] ?? "Bạn Locket · "+String(row.id.suffix(5))).font(.headline)
+                                    Text(row.viewed ? "Đã xem ✨" : "Đã thả cảm xúc").foregroundStyle(.secondary)
+                                    if let count=row.count {Text("\(count) lượt xem").font(.caption)}
+                                    if let date=row.last ?? row.observed {Text((row.last==nil ? "Ghi nhận · ":"Lần cuối · ")+date.formatted()).font(.caption).foregroundStyle(.secondary)}
+                                }
+                                Spacer()
+                                Text(row.emoji.joined()).font(.title).frame(maxWidth:105,alignment:.trailing)
+                            }
+                        }
+                    }
+                }
+            }.padding(20).frame(width:370,height:450).background(Color(white:0.12)).preferredColorScheme(.dark)
+        }
     }
 }

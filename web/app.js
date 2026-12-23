@@ -463,38 +463,53 @@ form.onsubmit=async e=>{
  }
 }
 
-import {moment,ownID,viewers} from './viewers.js'
+import {moment,ownID,activity} from './viewers.js'
 function addViewers(area,m){
- const button=el('button','Ai đã xem?','viewButton'),list=el('section',null,'viewerList')
+ const button=el('button','✦ Hoạt động','viewButton'),stack=el('span',null,'activityFaces')
+ const sheet=el('dialog',null,'activitySheet'),list=el('section',null,'viewerList')
+ const close=el('button','×'),reload=el('button','↻'),bar=el('div',null,'activityBar')
+ close.setAttribute('aria-label','Đóng');reload.setAttribute('aria-label','Làm mới')
+ bar.append(reload,el('strong','Hoạt động'),close)
+ sheet.append(bar,list);button.append(stack);area.append(button,sheet)
+ close.onclick=()=>sheet.close()
+ sheet.onclick=e=>{if(e.target===sheet&&e.clientY<sheet.getBoundingClientRect().top)sheet.close()}
  list.setAttribute('aria-live','polite')
- area.append(button,list)
- button.onclick=async()=>{
+ let started=false
+ async function refresh(){
+  if(!button.isConnected||reload.disabled)return
+  started=true
   const id=ownID(m,session?.localId)
   if(!id){list.textContent='Ảnh thiếu mã bài đăng Locket.';return}
-  button.disabled=true
-  list.textContent='Đang tải người xem…'
+  reload.disabled=true
+  list.textContent='Đang tải hoạt động…'
+  let rows,note=''
   try{
-   const rows=viewers(await request('https://api.locketcamera.com/getMomentViews',session.idToken,{data:{moment_uid:id}}))
-   if(!list.isConnected)return
-   button.textContent='Làm mới người xem'
-   list.replaceChildren(el('strong',rows.length?rows.length+' người đã xem':'Chưa có người xem.'))
-   const tasks=rows.map(({id:uid,last,observed,count})=>{
-    const item=el('div',null,'viewer'),name=el('span',label(uid))
-    const details=el('div',null,'viewDetails')
-    const when=last?'Xem lần cuối · '+stamp(last):observed?'Ghi nhận · '+stamp(observed):'Không có thời gian xem'
-    details.append(name,el('time',when))
-    item.append(face(uid),details,el('b',count?count+' lượt':'Đã xem','viewCount'));list.append(item)
-    return async()=>{
-     if(!list.isConnected||!session)return
-     name.textContent=await profile(uid)
-     item.firstChild.replaceWith(face(uid))
-    }
-   })
-   if(rows.some(r=>!r.count||!r.last))list.append(el('p','“Ghi nhận” là thời điểm Locket cung cấp, có thể là lần xem đầu. “Đã xem” nghĩa là chưa có số lượt riêng.','viewerNote'))
-   await Promise.all(Array.from({length:3},async()=>{while(tasks.length)await tasks.shift()()}))
-  }catch(e){list.textContent=explain(e)}
-  finally{button.disabled=false}
+   const reply=await request('https://api.locketcamera.com/getMomentViews',session.idToken,{data:{moment_uid:id}})
+   rows=activity(m,reply)
+  }catch(e){rows=activity(m,null);note=explain(e)}
+  reload.disabled=false
+  if(!button.isConnected||!session)return
+  list.replaceChildren();stack.replaceChildren()
+  if(note||!rows.length)list.append(el('p',note||'Chưa có hoạt động'))
+  const tasks=rows.map(({id:uid,last,observed,count,emoji,viewed},i)=>{
+   const item=el('div',null,'viewer'),name=el('span',label(uid)),details=el('div',null,'viewDetails')
+   const when=last?'Lần cuối · '+stamp(last):observed?'Ghi nhận · '+stamp(observed):''
+   details.append(name,el('small',viewed?'Đã xem ✨':'Đã thả cảm xúc'))
+   if(count||when)details.append(el('time',[count?count+' lượt':'',when].filter(Boolean).join(' · ')))
+   item.append(face(uid),details,el('b',emoji.join(''),'activityEmoji'));list.append(item)
+   const thumb=face(uid)
+   if(i<5)stack.append(thumb)
+   return async()=>{
+    if(!item.isConnected||!session)return
+    name.textContent=await profile(uid)
+    item.firstChild.replaceWith(face(uid));thumb.replaceWith(face(uid))
+   }
+  })
+  await Promise.all(Array.from({length:3},async()=>{while(tasks.length&&button.isConnected)await tasks.shift()()}))
  }
+ button.onclick=()=>{sheet.showModal();if(!started)refresh()}
+ reload.onclick=refresh
+ setTimeout(()=>{if(!started)refresh()},320)
 }
 
 let authorId='',contactsLoaded=false,fetchingFriends=false
@@ -652,7 +667,7 @@ $('shutter').onclick=()=>openTab('camera')
 $('inbox').onclick=()=>openTab('chat')
 $('clips').onclick=()=>{clipsOnly=!clipsOnly;$('clips').setAttribute('aria-pressed',String(clipsOnly));openTab('photos')}
 document.addEventListener('keydown',e=>{
- if(!selectedTile||!chooser.hidden||$('settings').open||e.target.closest('input,video'))return
+ if(document.querySelector('.activitySheet[open]')||!selectedTile||!chooser.hidden||$('settings').open||e.target.closest('input,video'))return
  if(e.key==='Escape')leavePost()
  if(['ArrowRight','ArrowDown'].includes(e.key)){e.preventDefault();stepFeed(1)}
  if(['ArrowLeft','ArrowUp'].includes(e.key)){e.preventDefault();stepFeed(-1)}
