@@ -36,3 +36,34 @@ nav button:first-child svg{fill:none;stroke-width:2}
 #login{background:linear-gradient(145deg,#2c1935,#28181a)}
 #auth input,.cta{border-radius:26px}
 @media(max-width:430px){#shell header,.content{padding:12px}.actions{gap:9px}#shell header>button{padding:9px}}
+#shell.conversation{background:radial-gradient(ellipse at 90% 38%,#52413d,transparent 62%),linear-gradient(160deg,#151e1b,#473637 72%,#353137);padding:0}
+#shell.conversation header{display:none}
+.conversation .content{display:flex;flex-direction:column;height:100dvh;padding:12px 15px;gap:5px}
+.conversation .bar{position:relative;justify-content:center}
+.conversation #refresh{position:absolute;left:0;top:4px;width:46px;height:46px;font:32px/24px system-ui;padding:0}
+.conversation #heading{display:grid;justify-items:center;font-size:17px;max-width:75%}
+.conversation #heading span{padding:4px 14px;background:#ffffff18;border-radius:25px;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;margin-top:-4px}
+.face,.row b.face{width:32px;height:32px;display:grid;place-items:center;background:#ffffff17;border-radius:50%;overflow:hidden;flex-shrink:0}
+.face img{width:100%;height:100%;object-fit:cover}
+#heading .face{width:68px;height:68px;font-size:23px}
+.row b.face{width:54px;height:54px}
+.conversation #view{overflow-y:auto;flex:1;min-height:0;scrollbar-width:thin;padding:6px 0}
+.conversation #more{order:-1;margin:0 auto;padding:4px 14px;font-size:12px}
+.conversation #status:empty,#delivery:empty{display:none}
+.msg{display:flex;gap:7px;align-items:end;margin:6px 0}
+.msg.own{justify-content:end}
+.stack{display:grid;justify-items:start;max-width:80%;gap:6px}
+.own .stack{justify-items:end}
+.bubble{background:#ffffff1c;white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%;min-width:0;border-radius:22px;padding:9px 15px}
+.own .bubble{background:#f4f0ed;color:#221d20}
+.shot{position:relative;width:min(72vw,360px);aspect-ratio:1}
+.shot img{width:100%;height:100%;object-fit:cover;border-radius:15%}
+.shot span{position:absolute;bottom:8%;left:50%;transform:translateX(-50%);background:#16131966;padding:6px 14px;border-radius:18px;overflow-wrap:anywhere}
+.react{background:#514748;border-radius:18px;padding:3px 7px;margin-top:-11px}
+#compose{padding-bottom:env(safe-area-inset-bottom)}
+#compose div{display:flex;align-items:center;border:1px solid #fff4;background:#fff1;border-radius:34px;padding:5px 8px}
+#compose input{flex:1;min-width:0;background:none;border:0;margin:0;padding:10px}
+#compose button{background:none;border:0;padding:4px;font-size:21px}
+#compose #submitChat{background:#efb6ff;color:#27152a;width:36px;height:36px;line-height:1}
+#delivery{text-align:right;font-size:12px;margin:0 10px 5px;color:#eee}
+.stack time{font-size:11px;color:#fff9;padding:0 6px}.conversation .content #more{order:0}.conversation #view{order:1}.conversation #compose{order:2}

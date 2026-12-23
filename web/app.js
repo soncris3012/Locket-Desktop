@@ -40,13 +40,20 @@ async function page(path,order,cursor,db='(default)'){
  return {items:(data.documents||[]).map(decode),next:data.nextPageToken}
 }
 const label=id=>names.get(id)||'Bạn · '+String(id||'').slice(-5)
-const lookup=new Map()
+const lookup=new Map(),avatars=new Map()
+function face(id){
+ const icon=el('b',label(id)[0],'face')
+ if(avatars.has(id)){const img=el('img');img.src=avatars.get(id);img.alt='';icon.replaceChildren(img)}
+ return icon
+}
 let profiles=true
 function profile(id){
  if(!id||names.has(id)||!profiles)return Promise.resolve(label(id))
  if(!lookup.has(id))lookup.set(id,request('https://api.locketcamera.com/fetchUserV2',session.idToken,{data:{user_uid:id}}).then(r=>{
   const p=r.result?.data||r.result||r.data||r
   const n=[p.first_name||p.firstName,p.last_name||p.lastName].filter(Boolean).join(' ')||p.username
+  const pic=media(p.profile_picture_url||p.profilePictureUrl||p.photo_url||p.profile_pic_url)
+  if(pic)avatars.set(id,pic)
   if(n)names.set(id,n)
   return label(id)
  }).catch(()=>{profiles=false;return label(id)}))
@@ -58,7 +65,7 @@ function row(ids,preview,date,action){
  info.append(title,el('p',preview));button.append(avatar,info,el('time',stamp(date)))
  if(action)button.onclick=action
  view.append(button)
- queue=queue.then(async()=>{if(!button.isConnected)return;const titleText=(await Promise.all(ids.map(profile))).join(', ');if(titleText){title.textContent=titleText;avatar.textContent=titleText[0].toUpperCase()}})
+ queue=queue.then(async()=>{if(!button.isConnected)return;const titleText=(await Promise.all(ids.map(profile))).join(', ');if(titleText){title.textContent=titleText;avatar.replaceWith(face(ids[0]))}})
 }
 function photo(m){
  const src=media(m.thumbnail_url||m.thumbnailUrl||m.image_url||m.imageUrl),video=media(m.video_url||m.videoUrl)
@@ -80,11 +87,20 @@ function render(d){
  if(tab==='photos')return photo(d.moment||d)
  if(tab==='friends')return row([d.user||d.id],'Bạn Locket',null)
  if(thread){
-  const b=el('div',d.body||'Tin nhắn đa phương tiện','line'+(d.sender===me?' mine':''))
-  if(d.sender!==me)b.prepend(el('strong',label(d.sender)+'\n'))
-  const src=media(d.thumbnail_url)
-  if(src){const img=el('img');img.src=src;img.width=145;b.append(img)}
-  b.append(el('div',(d.reactions||[]).map(x=>x.emoji).filter(Boolean).join('')),el('time',stamp(d.created_at)));view.append(b)
+  const mine=d.sender===me,wrap=el('div',null,'msg'+(mine?' own':'')),stack=el('div',null,'stack')
+  const m=d.moment||d,src=media(m.thumbnail_url||m.thumbnailUrl||d.thumbnail_url)
+  if(src){
+   const card=el('div',null,'shot'),img=el('img');img.src=src;img.alt='Ảnh Locket'
+   card.append(img);if(m.caption)card.append(el('span',m.caption));stack.append(card)
+  }
+  if(d.body||!src)stack.append(el('div',d.body||'Tin nhắn đa phương tiện','bubble'))
+  const icons=(d.reactions||[]).map(x=>x.emoji).filter(Boolean).join('')
+  if(icons)stack.append(el('span',icons,'react'))
+  if(!mine)wrap.append(face(d.sender))
+  wrap.append(stack);wrap.title=stamp(d.created_at)
+  wrap.dataset.time=d.created_at||0
+  if(d.created_at)stack.append(el("time",stamp(d.created_at)))
+  view.prepend(wrap)
  }else{
   const ids=(d.members||[]).filter(x=>x!==me)
   row(ids,d.latest_message?.body||'Mở hội thoại',d.last_updated||d.latest_message?.created_at,()=>openTab('chat',{id:d.id,ids}))
@@ -97,10 +113,16 @@ async function load(more=false){
  try{
  const result=await (['photos','calendar'].includes(tab)?page('history/'+user+'/entries','date',next,'locket'):tab==='friends'?page('users/'+user+'/friends',null,next):thread?page('conversations/'+esc(thread.id)+'/messages','created_at',next):page('users/'+user+'/conversations','last_updated',next))
  if(seq!==run)return
+ const offset=view.scrollHeight-view.scrollTop
  for(const d of result.items)if(!seen.has(d.id)){render(d);seen.add(d.id)}
+ if(thread){
+  view.scrollTop=more?view.scrollHeight-offset:view.scrollHeight
+  status.textContent=seen.size?'':'Chưa có tin nhắn.'
+  next=result.next;$('more').hidden=!next;return
+ }
  if(tab==='calendar')drawMonth()
  next=result.next
- status.textContent=seen.size?(thread?'Mới nhất ở trên · ':'')+(tab==='calendar'?entries.length:view.childElementCount)+' mục'+(next?' · Còn trang tiếp theo':''):'Locket chưa trả về dữ liệu.'
+ status.textContent=seen.size?(tab==='calendar'?entries.length:view.childElementCount)+' mục'+(next?' · Còn trang tiếp theo':''):'Locket chưa trả về dữ liệu.'
  $('more').hidden=!next
  }catch(e){if(seq===run){status.textContent=explain(e);$('more').hidden=!more}}finally{if(seq===run)busy=false}
 }
@@ -121,6 +143,7 @@ function openTab(t,detail=null){
  $('heading').textContent=thread?thread.ids.map(label).join(', ')||'Trò chuyện':{camera:'Chụp ảnh',calendar:'Kỷ niệm',photos:'♥ Locket',chat:'Tin nhắn',friends:'Bạn bè'}[tab]
  $('refresh').textContent=thread?'← Hội thoại':'↻ Làm mới'
  view.className=['calendar','photos'].includes(tab)?'grid c'+prefs.columns:''
+ setupThread()
  if(t!=='camera')load()
 }
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>openTab(b.dataset.tab))
@@ -301,4 +324,71 @@ $('send').onclick=async()=>{
   else await verify()
  }catch(e){feedback.textContent=explain(e)}
  finally{lock(false)}
+}
+
+import {payload,accepted} from './chat.js'
+const input=$('message'),form=$('compose'),delivery=$('delivery')
+const drafts=new Map(),inflight=new Set(),notes=new Map()
+function updateSend(){
+ $('submitChat').disabled=!input.value.trim()||inflight.has(thread?.id)
+ input.disabled=inflight.has(thread?.id)
+ for(const button of form.querySelectorAll('[type=button]'))button.disabled=input.disabled
+}
+function setupThread(){
+ const current=thread
+ $('shell').classList.toggle('conversation',!!current)
+ form.hidden=current?.ids.length!==1
+ $('more').textContent=current?'Tin cũ hơn':'Tải thêm'
+ if(!current){$('refresh').removeAttribute('aria-label');return}
+ $('refresh').textContent='‹'
+ $('refresh').setAttribute('aria-label','Quay lại')
+ const header=()=>{
+  if(thread===current)$('heading').replaceChildren(face(current.ids[0]),el('span',current.ids.map(label).join(', ')||'Trò chuyện'))
+ }
+ header()
+ if(current.ids.length===1)profile(current.ids[0]).then(header)
+ input.value=drafts.get(current.id)||''
+ delivery.textContent=notes.get(current.id)||''
+ updateSend()
+}
+input.oninput=()=>{drafts.set(thread.id,input.value);updateSend()}
+for(const button of form.querySelectorAll('[type=button]'))button.onclick=()=>{
+ input.setRangeText(button.textContent,input.selectionStart,input.selectionEnd,'end')
+ input.oninput();input.focus()
+}
+let syncing=false
+async function syncChat(current,force=false){
+ if(!current||busy||current!==thread||(!force&&syncing))return
+ syncing=true
+ try{
+  const {items}=await page('conversations/'+esc(current.id)+'/messages','created_at',null)
+  if(thread!==current)return
+  const bottom=view.scrollHeight-view.scrollTop-view.clientHeight<80
+  for(const d of items.reverse())if(!seen.has(d.id)){
+   render(d);view.append(view.firstElementChild);seen.add(d.id)
+  }
+  if(bottom||force)view.scrollTop=view.scrollHeight
+  if(items.length)status.textContent=''
+ }catch{if(current===thread)status.textContent='Chưa tải được tin mới.'}
+ finally{syncing=false}
+}
+setInterval(()=>{if(!document.hidden&&thread)syncChat(thread)},12000)
+form.onsubmit=async e=>{
+ e.preventDefault()
+ const current=thread,id=current?.id
+ if(!current||form.hidden||inflight.has(id)||!input.value.trim())return
+ const body=payload(current.ids,session.localId,input.value,crypto.randomUUID().toUpperCase())
+ inflight.add(id);updateSend();delivery.textContent='Đang gửi…'
+ let note='Chưa xác nhận. Kiểm tra trên điện thoại trước khi gửi lại.'
+ try{
+  const result=await request('https://api.locketcamera.com/sendChatMessageV2',session.idToken,body)
+  if(accepted(result,id)){drafts.delete(id);note='Locket đã nhận tin.'}
+ }catch(err){if(/403|hết hạn|quá nhiều/.test(err.message))note=err.message}
+ finally{
+  notes.set(id,note);inflight.delete(id)
+  if(thread?.id===id){
+   input.value=drafts.get(id)||'';delivery.textContent=note;updateSend();input.focus()
+   await syncChat(thread,true)
+  }
+ }
 }
