@@ -17,6 +17,12 @@ import Foundation
  precondition(users==["a","b"])
  precondition((try? History.viewers(["error":"denied"]))==nil)
  precondition(RemotePhoto(["videoUrl":"https://cdn.locketcamera.com/video"])?.video != nil)
+ let thread:Object=["name":"users/me/conversations/abc","fields":["members":["arrayValue":["values":[["stringValue":"me"],["stringValue":"you"]]]],"latest_message":["mapValue":["fields":["body":["stringValue":"hello"]]]]]]
+ let t=ThreadSummary(thread)!
+ precondition(t.members==["me","you"] && t.preview=="hello")
+ let line:Object=["name":"messages/a","fields":["sender":["stringValue":"me"],"body":["stringValue":"Xin chào"]]]
+ precondition(ChatLine(line)?.text=="Xin chào")
+ print("PASS conversation parsing")
  let account=Account()
  account.signed=true
  account.names["test"]="Test"

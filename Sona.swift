@@ -28,7 +28,7 @@ struct Home: View {
     @StateObject var cam = Camera()
     @StateObject var account = Account()
     @State var localCalendar=false
-    @State var macContacts=false
+    @State var chatMode=0
     @State var tab = 3
     @State var pending: CGImage?
     @State var caption = ""
@@ -56,12 +56,12 @@ struct Home: View {
                     Picker("Nguồn",selection:$localCalendar){Text("Locket").tag(false);Text("Trên Mac").tag(true)}.pickerStyle(.segmented).labelsHidden()
                 }
                 if account.signed && tab == 2 {
-                    Picker("Nguồn",selection:$macContacts){Text("Bạn Locket").tag(false);Text("Messages trên Mac").tag(true)}.pickerStyle(.segmented).labelsHidden()
+                    Picker("Nguồn",selection:$chatMode){Text("Chat Locket").tag(0);Text("Bạn bè").tag(1);Text("Trên Mac").tag(2)}.pickerStyle(.segmented).labelsHidden()
                 }
                 if tab == 1 { camera } else if tab == 0 {
                     if account.signed && !localCalendar {CloudCalendar(account:account,db:db)} else {memories}
                 } else if tab == 2 {
-                    if account.signed && !macContacts {CloudFriends(account:account,db:db)} else {chats}
+                    if account.signed && chatMode==0 {Inbox(account:account)} else if account.signed && chatMode==1 {CloudFriends(account:account,db:db)} else {chats}
                 } else { LocketView(account:account,db:db) }
                 HStack(spacing:0) {
                     ForEach(0..<4) { i in
@@ -117,12 +117,12 @@ struct Home: View {
     var header: some View {
         ZStack {
             if tab == 1 {
-                Button { tab = 2 } label:{Label(account.signed ? account.friendCount+" bạn Locket" : String(friends.count)+" liên hệ Mac",systemImage:"person.2.fill").pill()}
-            } else { Text(tab == 0 ? "Kỷ niệm":(account.signed && !macContacts ? "Bạn Locket":"Messages")).font(.title2.bold()) }
+                Button { chatMode=1;tab = 2 } label:{Label(account.signed ? account.friendCount+" bạn Locket" : String(friends.count)+" liên hệ Mac",systemImage:"person.2.fill").pill()}
+            } else { Text(tab == 0 ? "Kỷ niệm":(account.signed ? "Trò chuyện":"Messages")).font(.title2.bold()) }
             HStack {
                 Button { NSWorkspace.shared.open(db.root) } label:{Image(systemName:"folder.fill").pill()}.help("Mở thư mục dữ liệu trên Mac")
                 Spacer()
-                if tab == 2 && (!account.signed || macContacts) {
+                if tab == 2 && (!account.signed || chatMode==2) {
                     Button {edit = Friend(name:"",address:"")} label:{Image(systemName:"square.and.pencil").pill(pink).foregroundStyle(.black)}.help("Thêm bạn")
                 } else {
                     Menu {
@@ -429,7 +429,7 @@ struct LocketView:View {
                 if account.signed {
                     Button {work=Task{await account.update()}} label:{Image(systemName:"arrow.clockwise").pill()}.disabled(account.busy).help("Đồng bộ ngay")
                     Button("Đăng xuất"){work?.cancel();account.logout();author="";selection=nil;email="";people=false}.pill()
-                } else {Text("Sona 1.6").foregroundStyle(.secondary)}
+                } else {Text("Sona 1.7").foregroundStyle(.secondary)}
             }
             if !account.message.isEmpty {Text(account.message).foregroundStyle(.orange).textSelection(.enabled).fixedSize(horizontal:false,vertical:true)}
             if !account.signed {
@@ -654,6 +654,88 @@ struct CloudCalendar:View {
                 Text("Locket · "+String(account.photos.count)+" mục").pill()
                 Text(account.progress).foregroundStyle(.secondary)
                 if !account.historyError.isEmpty {Text(account.historyError).foregroundStyle(.orange)}
+            }
+        }
+    }
+}
+
+struct Inbox:View {
+    @ObservedObject var account:Account
+    @State var threads=[ThreadSummary]()
+    @State var lines=[ChatLine]()
+    @State var selected:ThreadSummary?
+    @State var cursor:String?
+    @State var busy=false
+    @State var error=""
+    @State var reload=UUID()
+    func title(_ thread:ThreadSummary)->String {
+        let names=thread.members.filter{$0 != account.me}.map{account.names[$0] ?? "Bạn …"+String($0.suffix(5))}
+        return names.isEmpty ? "Hội thoại Locket":names.joined(separator:", ")
+    }
+    func load(more:Bool) async {
+        let key=reload
+        busy=true;error=""
+        defer {if key==reload {busy=false}}
+        do {
+            let (docs,next)=try await account.chatPage(selected,more ? cursor:nil)
+            guard key==reload else{return}
+            if selected==nil {
+                let items=docs.compactMap(ThreadSummary.init)
+                var seen=Set<String>()
+                threads=(more ? threads+items:items+threads).filter{seen.insert($0.id).inserted}
+            } else {
+                let items=docs.compactMap(ChatLine.init)
+                var seen=Set<String>()
+                lines=(more ? lines+items:items+lines).filter{seen.insert($0.id).inserted}
+            }
+            if more || cursor == nil || (selected==nil ? threads.count:lines.count)<=100 {cursor=next}
+        } catch {if key==reload && !Task.isCancelled {self.error=error.localizedDescription}}
+    }
+    var body:some View {
+        VStack {
+            HStack {
+                if let selected {Button("‹  "+title(selected)){self.selected=nil;lines=[];cursor=nil;reload=UUID()}.lineLimit(1)}
+                else {Text("Hội thoại · "+String(threads.count))}
+                Spacer()
+                if busy {ProgressView().controlSize(.small)}
+                Button {reload=UUID()} label:{Image(systemName:"arrow.clockwise")}.disabled(busy)
+            }.padding(8)
+            if !error.isEmpty {Text(error).foregroundStyle(.orange)}
+            ScrollView {
+                LazyVStack(spacing:14) {
+                    if selected==nil {
+                        ForEach(threads){t in
+                            Button {selected=t;cursor=nil;lines=[];reload=UUID()} label:{
+                                HStack {
+                                    Text(String(title(t).prefix(1))).frame(width:46,height:46).background(pink.opacity(0.25),in:Circle())
+                                    VStack(alignment:.leading,spacing:5) {
+                                        Text(title(t)).font(.headline).lineLimit(1)
+                                        Text(t.preview.isEmpty ? "Mở hội thoại":t.preview).foregroundStyle(.secondary).lineLimit(1)
+                                    }
+                                    Spacer()
+                                    if let time=t.time {Text(time,style:.relative).font(.caption)}
+                                }.padding(6).contentShape(Rectangle())
+                            }
+                        }
+                    } else {
+                        ForEach(lines){line in
+                            let mine=line.sender==account.me
+                            VStack(alignment:mine ? .trailing:.leading,spacing:4){
+                                Text(line.text).padding(11).background(mine ? Color.purple:.white.opacity(0.12),in:RoundedRectangle(cornerRadius:17)).textSelection(.enabled)
+                                if let time=line.time {Text(time.formatted()).font(.caption).foregroundStyle(.secondary)}
+                            }.frame(maxWidth:.infinity,alignment:mine ? .trailing:.leading)
+                        }
+                    }
+                    if !busy && error.isEmpty && (selected==nil ? threads.isEmpty:lines.isEmpty){Text("Locket chưa trả về tin nhắn.")}
+                    if cursor != nil {Button("Tải thêm"){Task{await load(more:true)}}.disabled(busy).pill()}
+                }
+            }.id(selected?.id)
+            Text("Chỉ đọc · Mới nhất ở trên").font(.caption).foregroundStyle(.secondary)
+        }.task(id:reload){
+            await load(more:false)
+            while !Task.isCancelled && error.isEmpty {
+                do {try await Task.sleep(for:.seconds(45))} catch{return}
+                if !busy && NSApp.isActive {await load(more:false)}
             }
         }
     }

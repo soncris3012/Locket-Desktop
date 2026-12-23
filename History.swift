@@ -2,6 +2,7 @@ import Foundation
 
 enum History {
     static func decode(_ value:Object) -> Any {
+        if let list=value["arrayValue"] as? Object {return (list["values"] as? [Object] ?? []).map(decode)}
         if let s=value["stringValue"] {return s}
         if let s=value["referenceValue"] as? String {return String(s.split(separator:"/").last ?? "")}
         if let s=value["timestampValue"] as? String {

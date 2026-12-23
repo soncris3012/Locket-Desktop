@@ -310,3 +310,48 @@ extension Account {
         self.receipt=nil
     }
 }
+
+struct ThreadSummary:Identifiable {
+    let id:String
+    let members:[String]
+    let preview:String
+    let time:Date?
+    init?(_ doc:Object) {
+        guard let key=(doc["name"] as? String)?.split(separator:"/").last,let fields=doc["fields"] as? [String:Object] else{return nil}
+        id=String(key)
+        let f=fields.mapValues(History.decode)
+        members=f["members"] as? [String] ?? []
+        let latest=f["latest_message"] as? Object
+        preview=latest?["body"] as? String ?? ""
+        time=((f["last_updated"] ?? latest?["created_at"]) as? Double).map(Date.init(timeIntervalSince1970:))
+    }
+}
+struct ChatLine:Identifiable {
+    let id:String,sender:String,text:String
+    let time:Date?
+    init?(_ doc:Object) {
+        guard let key=doc["name"] as? String,let fields=doc["fields"] as? [String:Object] else{return nil}
+        let f=fields.mapValues(History.decode)
+        id=key; sender=f["sender"] as? String ?? ""
+        let body=f["body"] as? String ?? ""
+        let reactions=(f["reactions"] as? [Object] ?? []).compactMap{$0["emoji"] as? String}.joined()
+        text=(body.isEmpty ? "Tin nhắn đa phương tiện":body)+(reactions.isEmpty ? "":"  "+reactions)
+        time=(f["created_at"] as? Double).map(Date.init(timeIntervalSince1970:))
+    }
+}
+extension Account {
+    func chatPage(_ thread:ThreadSummary?,_ cursor:String?) async throws -> ([Object],String?) {
+        let g=generation
+        guard signed,!uid.isEmpty else{throw Issue("Cần đăng nhập Locket.")}
+        var path="users/"+uid+"/conversations?pageSize=100&orderBy=last_updated%20desc"
+        if let thread {
+            guard thread.id.range(of:"^[A-Za-z0-9_-]+$",options:.regularExpression) != nil else{throw Issue("Mã hội thoại không hợp lệ.")}
+            path="conversations/"+thread.id+"/messages?pageSize=100&orderBy=created_at%20desc"
+        }
+        let root="https://firestore.googleapis.com/v1/projects/locket-4252a/databases/(default)/documents/"
+        let data=try await Network.json(History.page(root+path,cursor),token:token)
+        try Task.checkCancellation()
+        guard g==generation else{throw CancellationError()}
+        return (data["documents"] as? [Object] ?? [],data["nextPageToken"] as? String)
+    }
+}
