@@ -33,6 +33,8 @@ enum History {
         var count:Int?
         var last:Date?
         var observed:Date?
+        var viewed=true
+        var emoji=[String]()
         var time:Date { last ?? observed ?? .distantPast }
     }
     static func viewDate(_ value:Any?)->Date? {
@@ -57,7 +59,7 @@ enum History {
         for item in a {
             let m=item as? Object ?? [:]
             let user=m["user"] as? Object
-            let raw=m["uid"] ?? m["user_uid"] ?? m["viewer_uid"] ?? user?["uid"] ?? m["user"]
+            let raw=m["viewer_uid"] ?? m["user_uid"] ?? user?["uid"] ?? m["user"] ?? m["uid"]
             guard let id=(item as? String) ?? (raw as? String),!id.isEmpty else{continue}
             if rows[id]==nil {order.append(id)}
             var v=rows[id] ?? Viewer(id:id)
@@ -75,5 +77,41 @@ enum History {
         guard let token else{return base}
         let encoded=token.addingPercentEncoding(withAllowedCharacters:.alphanumerics)!
         return base+"&pageToken="+encoded
+    }
+}
+
+extension History {
+    static func reactions(_ source:Object, moment:String)->[String:[String]] {
+        var result=[String:[String]]()
+        func add(_ raw:Any?,_ fallback:String?=nil) {
+            if let list=raw as? [Any] {for item in list {add(item,fallback)};return}
+            let r=raw as? Object ?? [:]
+            if let target=r["moment_uid"] as? String,target != moment{return}
+            let actor=r["user_uid"] ?? r["sender_uid"] ?? r["user"] ?? r["sender"] ?? r["uid"]
+            let uid=(actor as? Object)?["uid"] as? String ?? actor as? String ?? fallback
+            guard let uid,!uid.isEmpty, fallback==nil || fallback==uid else{return}
+            let value=raw as? String ?? r["emoji"] as? String ?? r["reaction"] as? String
+            guard let emoji=value,emoji.count==1,emoji.unicodeScalars.contains(where:{$0.properties.isEmojiPresentation || $0.value==0xfe0f || ($0.properties.isEmoji && $0.value>127)}) else{return}
+            if result[uid]?.contains(emoji) != true {result[uid,default:[]].append(emoji)}
+        }
+        for key in ["reactions","moment_reactions"] {
+            if let map=source[key] as? Object,map["emoji"]==nil {
+                for (id,v) in map {add(v,id)}
+            }else{add(source[key])}
+        }
+        for item in (source["moment_views"] ?? source["views"] ?? source["viewers"]) as? [Any] ?? [] {
+            guard let m=item as? Object else{continue}
+            let actor=m["viewer_uid"] ?? m["user_uid"] ?? m["user"] ?? m["uid"]
+            guard let id=actor as? String ?? (actor as? Object)?["uid"] as? String else{continue}
+            add(m["reaction"] ?? m["reactions"] ?? m["emoji"],id)
+        }
+        return result
+    }
+    static func activity(_ viewers:[Viewer],_ reactions:[String:[String]])->[Viewer] {
+        var list=viewers
+        let ids=Set(viewers.map(\.id))
+        for id in reactions.keys.sorted() where !ids.contains(id){list.append(Viewer(id:id,viewed:false))}
+        for i in list.indices {list[i].emoji=reactions[list[i].id] ?? []}
+        return list.filter{!$0.emoji.isEmpty}+list.filter{$0.emoji.isEmpty}
     }
 }

@@ -80,6 +80,7 @@ struct RemotePhoto:Identifiable {
     var date:Date?
     var author:String
     var video:URL?
+    var reactions=[String:[String]]()
     static func media(_ raw:String?)->URL? {
         guard let raw,let u=URL(string:raw),u.scheme=="https",u.user==nil,u.password==nil,u.port==nil || u.port==443,
               ["cdn.locketcamera.com","firebasestorage.googleapis.com","storage.googleapis.com"].contains(u.host ?? "") else{return nil}
@@ -92,6 +93,7 @@ struct RemotePhoto:Identifiable {
 
         url=u
         id=(m["canonical_uid"] ?? m["moment_uid"] ?? m["id"]) as? String ?? u.absoluteString
+        reactions=History.reactions(m,moment:id)
         caption=m["caption"] as? String ?? ""
         author=m["user"] as? String ?? (m["user"] as? Object)?["uid"] as? String ?? ""
         if let t=(m["date"] as? NSNumber)?.doubleValue ?? ((m["date"] as? Object)?["_seconds"] as? NSNumber)?.doubleValue {
@@ -183,12 +185,15 @@ struct RemotePhoto:Identifiable {
             }
         } while true
     }
-    func viewers(_ photo:RemotePhoto) async throws -> [History.Viewer] {
-        guard signed,!uid.isEmpty,photo.author==uid,!photo.id.contains("://"),photos.contains(where:{$0.id==photo.id && $0.author==uid}) else {throw Issue("Chỉ xem được bài của chính bạn có mã Locket.")}
+    func activity(_ photo:RemotePhoto) async throws ->[History.Viewer] {
+        guard signed,photo.author==uid,!uid.isEmpty,!photo.id.contains("://"),photos.contains(where:{$0.id==photo.id && $0.author==uid}) else{throw Issue("Không có quyền xem.")}
         let g=generation
-        let result=try await Network.json("https://api.locketcamera.com/getMomentViews",["data":["moment_uid":photo.id]],token:token)
-        guard g==generation else{throw CancellationError()}
-        return try History.viewers(result)
+        let response=try await Network.json("https://api.locketcamera.com/getMomentViews",["data":["moment_uid":photo.id]],token:token)
+        guard generation==g else{throw CancellationError()}
+        let root=response["result"] as? Object ?? response
+        let data=root["data"] as? Object ?? root
+        let reactions=photo.reactions.merging(History.reactions(data,moment:photo.id)){_,new in new}
+        return History.activity(try History.viewers(response),reactions)
     }
     private var ticket:LoginTicket?
     private var renewing=false

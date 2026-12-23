@@ -133,3 +133,15 @@ body:has(#privacy:not([hidden])) #login{padding-bottom:260px}
 .replyBar button{font-size:21px}
 .replyBar button:last-child{background:#fff2;width:34px;flex-shrink:0;line-height:24px}
 #shell.single .momentFrame,#studio .frame{touch-action:pan-x pinch-zoom}
+#focusPost .viewButton,#preview .viewButton{display:flex;align-items:center;justify-content:center;width:fit-content;margin:12px auto 0;padding:10px 17px;min-height:50px;gap:12px;border-radius:40px;color:white;background:#ffffff24;font-size:17px}
+.activityFaces{display:flex;padding-left:7px}.activityFaces:empty{display:none}
+.activityFaces .face{margin-left:-7px;width:33px;height:33px;border:2px solid #343434}
+.activitySheet{position:fixed;inset:auto 0 0;width:min(100%,540px);max-width:100%;margin:auto auto 0;padding:14px 18px max(20px,env(safe-area-inset-bottom));background:#212223;color:white;border:0;border-radius:38px 38px 0 0;max-height:73dvh}
+.activitySheet::backdrop{background:#0009}.activitySheet:before{content:'';display:block;background:#ffffff45;width:36px;height:5px;border-radius:4px;margin:auto}
+.activityBar{display:flex;align-items:center;justify-content:space-between;font-size:19px;margin:8px 0}
+.activityBar button{font-size:21px;background:transparent;color:#ccc;padding:7px 12px}
+#shell .activitySheet .viewerList{background:transparent;width:100%;max-height:55dvh;margin:0;padding:0 0 8px;border-radius:0;overscroll-behavior:contain;overflow:auto}
+.activitySheet .viewer{gap:14px;text-align:left;margin:0 0 17px;font-size:17px}
+.activitySheet .viewer .face,.activitySheet .viewer .face img{width:44px;height:44px;object-fit:cover}
+.activitySheet .viewer .face{outline:2px solid #ffffff26}
+.activitySheet small,.activitySheet time{color:#bbb}.activityEmoji{font-size:26px;max-width:32%;overflow-wrap:anywhere}

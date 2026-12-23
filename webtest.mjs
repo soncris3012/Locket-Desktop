@@ -62,3 +62,11 @@ assert.equal(person.count,4)
 assert.equal(person.last,Date.parse('2026-12-23T09:00:00Z'))
 assert.deepEqual(viewers({count:7,views:[{uid:'x',created_at:123},'x']}),[{id:'x',last:0,observed:0,count:null}])
 console.log('PASS per-viewer totals, timestamps and duplicate records')
+import {activity} from './web/viewers.js'
+const acts=activity(moment({moment:{canonical_uid:'x'},reactions:[
+ {user:'a',emoji:'🔥',moment_uid:'other'},{user_uid:'b',emoji:'😍'},{sender_uid:'c',emoji:'💛'}
+]}),{result:{data:{moment_views:['a',{viewer_uid:'b',reaction:'😍'},'b']}}})
+assert.deepEqual(acts.map(v=>[v.id,v.viewed,v.emoji]),[['b',true,['😍']],['c',false,['💛']],['a',true,[]]])
+assert.throws(()=>activity({},{error:'denied'}))
+assert.deepEqual(activity({reactions:{a:['🔥','💛']}},null)[0].emoji,['🔥','💛'])
+console.log('PASS activity by uid and moment')
