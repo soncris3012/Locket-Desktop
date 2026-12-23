@@ -32,6 +32,8 @@ struct Home: View {
     @State var tab = 3
     @State var pending: CGImage?
     @State var caption = ""
+    @State var reviewPost=false
+    @State var sending=false
     @State var month = Date()
     @State var list = [Moment]()
     @State var pos = 0
@@ -72,6 +74,33 @@ struct Home: View {
             }.padding(.horizontal,24).padding(.vertical,20).frame(maxWidth:615)
         }.buttonStyle(.plain).font(.system(.body,design:.rounded,weight:.semibold)).foregroundStyle(.white)
         .frame(minWidth:390,minHeight:600)
+        .disabled(sending)
+        .sheet(isPresented:$reviewPost) {
+            if let image=pending {
+                VStack(spacing:16) {
+                    Text("Đăng lên Locket").font(.title2.bold())
+                    Image(decorative:image,scale:1).resizable().scaledToFill().frame(width:270,height:270).clipped().clipShape(RoundedRectangle(cornerRadius:32))
+                    if !caption.isEmpty {Text(caption).lineLimit(4)}
+                    Label("Tất cả bạn bè trên Locket",systemImage:"person.2.fill").foregroundStyle(.yellow)
+                    HStack {
+                        Button("Hủy"){reviewPost=false}.keyboardShortcut(.cancelAction)
+                        Button("Đăng cho tất cả bạn bè") {
+                            guard !sending else{return}
+                            let owner=account.me, text=caption
+                            sending=true;reviewPost=false
+                            Task { @MainActor in
+                                defer {sending=false}
+                                do {
+                                    try await account.publish(image,caption:text,owner:owner)
+                                    pending=nil;caption="";tab=3
+                                    db.error="Locket đã xác nhận bài đăng."
+                                } catch {db.error=error.localizedDescription}
+                            }
+                        }.buttonStyle(.borderedProminent).disabled(sending || !account.signed)
+                    }
+                }.padding(24).frame(width:370)
+            }
+        }
         .task(id:account.signed) {
             while account.signed && !Task.isCancelled {
                 do {try await Task.sleep(for:.seconds(90))} catch{return}
@@ -148,7 +177,7 @@ struct Home: View {
                     if seconds>0 {Text(String(seconds)).font(.system(size:80)).shadow(radius:8)}
                     if pending == nil {
                         VStack {HStack {
-                            Image(systemName:"lock.fill").help("Chỉ lưu trên Mac")
+                            Image(systemName:"lock.fill").help("Chỉ gửi sau khi bạn xác nhận")
                             Spacer()
                             Button {timer.toggle()} label:{Label(timer ? "3s":"",systemImage:"timer").foregroundStyle(timer ? pink:.white)}.help("Hẹn giờ 3 giây")
                         }.font(.title2);Spacer()}.padding(27).shadow(radius:3)
@@ -166,7 +195,16 @@ struct Home: View {
                 Spacer()
                 Button {stop();pending=nil;caption=""} label:{Image(systemName:"xmark.circle").font(.title).frame(width:62,height:50)}.disabled(pending == nil && cam.frame == nil && cam.status.isEmpty).help("Hủy ảnh và tắt camera")
             }.padding(.horizontal,24)
-            if pending != nil {Button("Lưu vào kỷ niệm",action:shutter)}
+            if pending != nil {
+                HStack {
+                    Button("Lưu trên Mac",action:shutter).pill()
+                    Button {
+                        if account.signed {reviewPost=true} else {tab=3}
+                    } label:{
+                        Label(sending ? "Đang gửi…" : (account.signed ? "Đăng lên Locket":"Đăng nhập Locket"),systemImage:"paperplane.fill").pill(.yellow).foregroundStyle(.black)
+                    }
+                }
+            }
             else {Button {if account.signed {tab=3} else {show(photos)}} label:{Label("Lịch sử  ·  \(account.signed ? account.photos.count : photos.count)",systemImage:"photo.stack.fill")}}
         }
     }
@@ -377,7 +415,7 @@ struct LocketView:View {
                 if account.signed {
                     Button {work=Task{await account.update()}} label:{Image(systemName:"arrow.clockwise").pill()}.disabled(account.busy).help("Đồng bộ ngay")
                     Button("Đăng xuất"){work?.cancel();account.logout();author="";selection=nil;email="";people=false}.pill()
-                } else {Text("Sona  /  Chỉ đọc").foregroundStyle(.secondary)}
+                } else {Text("Sona 1.4").foregroundStyle(.secondary)}
             }
             if !account.message.isEmpty {Text(account.message).foregroundStyle(.orange).textSelection(.enabled).fixedSize(horizontal:false,vertical:true)}
             if !account.signed {
@@ -388,7 +426,7 @@ struct LocketView:View {
                 TextField("Email Locket",text:$email).textFieldStyle(.plain).pill()
                 SecureField("Mật khẩu",text:$password).textFieldStyle(.plain).pill().onSubmit{signIn()}
                 Button(action:signIn){Text(account.busy ? "Đang kết nối…":"Đăng nhập và đồng bộ").frame(maxWidth:.infinity).pill(.yellow).foregroundStyle(.black)}.disabled(account.busy || password.isEmpty || email.isEmpty)
-                Text("Ứng dụng không chính thức. Thông tin đăng nhập được gửi tới Google Firebase. Phiên chỉ giữ trong bộ nhớ. Locket có thể từ chối truy cập.").font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal:false,vertical:true)
+                Text("Ứng dụng không chính thức. Thông tin đăng nhập được gửi tới Google Firebase. Phiên chỉ giữ trong bộ nhớ. Bạn xác nhận trước khi đăng ảnh. Locket có thể từ chối truy cập.").font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal:false,vertical:true)
                 Spacer()
             } else {
                 HStack {

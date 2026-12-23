@@ -90,6 +90,7 @@ struct RemotePhoto:Identifiable {
 }
 @MainActor final class Account:ObservableObject {
     @Published var signed=false
+    @Published var posting=false
     @Published var busy=false
     @Published var message=""
     @Published var photos=[RemotePhoto]()
@@ -255,5 +256,33 @@ struct RemotePhoto:Identifiable {
                 names[friend]=label.isEmpty ? (data["username"] as? String ?? "Bạn Locket"):label
             }
         } catch {if g==generation {friendError=(friendsReady ? "Cập nhật hồ sơ · ":"Bạn bè · ")+error.localizedDescription}}
+    }
+}
+
+extension Account {
+    func publish(_ image:CGImage,caption:String,owner:String) async throws {
+        guard signed,uid==owner,!uid.isEmpty,!posting else {throw Issue("Hãy đăng nhập lại và kiểm tra tài khoản.")}
+        guard Date()<expiry else {throw Issue("Phiên cần làm mới. Mở tab trái tim, nhấn làm mới rồi quay lại ảnh.")}
+        let g=generation
+        posting=true
+        defer {posting=false}
+        let bytes=try Publish.encode(image)
+        let url=try await Publish.upload(bytes,uid:uid,token:token)
+        guard g==generation else {throw Issue("Phiên đã thay đổi. Ảnh chưa được đăng.")}
+        let payload=Publish.payload(url:url,bytes:bytes,caption:caption.trimmingCharacters(in:.whitespacesAndNewlines))
+        let response:Object
+        do {
+            response=try await Network.json("https://api.locketcamera.com/postMomentV2",payload,token:token)
+        } catch {
+            throw Issue("Ảnh đã tải lên nhưng chưa xác nhận được bài đăng. Kiểm tra Locket trước khi gửi lại. "+error.localizedDescription)
+        }
+        guard g==generation else {throw Issue("Phiên đã đổi. Hãy kiểm tra bài trên iPhone.")}
+        let acknowledged=Publish.confirmed(response)
+        if let feed=try? await Network.json("https://api.locketcamera.com/getLatestMomentV2",["data":["excluded_users":[] as [String],"include_group_moments":true] as Object],token:token),
+           let items=try? RemotePhoto.unpack(feed),g==generation {
+            index(items);photos=History.merge(photos,items);last=Date()
+            if items.contains(where:{$0.author==uid && $0.url.absoluteString==url}) {return}
+        }
+        if !acknowledged {throw Issue("Chưa xác nhận được bài đăng. Hãy kiểm tra Locket trên iPhone để tránh gửi trùng.")}
     }
 }
