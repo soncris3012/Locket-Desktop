@@ -18,16 +18,14 @@ async function sign(form,key){
  form.elements.password.value=''
  const res=await request('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key='+key,null,{email:data.get('email').trim(),password:data.get('password'),returnSecureToken:true})
  if(!res.idToken||!res.localId)throw Error('Cần xác minh thêm trong ứng dụng gốc.')
- return {localId:res.localId,idToken:res.idToken,expiresIn:res.expiresIn}
+ return {localId:res.localId,idToken:res.idToken,expiresIn:res.expiresIn,refreshToken:res.refreshToken}
 }
 auth.onsubmit=async e=>{
  e.preventDefault();const b=auth.querySelector('button'),out=auth.querySelector('output');b.disabled=true;out.textContent='Đang xác thực…'
  try{
-  session=await sign(auth,locketKey);auth.reset();$('login').hidden=true;$('shell').hidden=false
-  names.set(session.localId,'Bạn');openTab('photos')
-  const ttl=Math.max(1,Math.min(3300,Number(session.expiresIn||3600)-60))*1000
-  expires=Date.now()+ttl
-  setTimeout(signOut,ttl)
+  const user=await sign(auth,locketKey)
+  auth.reset()
+  await startSession(user)
  }catch(err){out.textContent=explain(err)}finally{b.disabled=false}
 }
 const base='https://firestore.googleapis.com/v1/projects/locket-4252a/databases/'
@@ -97,6 +95,7 @@ function photo(m){
    link.onclick=()=>{if(!inline)$('preview').close();selectAuthor(m.user)}
    author.append(link)
   }
+  if(inline)area.querySelector('video')?.pause()
   area.replaceChildren(full,el('h3',m.caption||''),author)
   profile(m.user).then(n=>{
    who.textContent=n
@@ -203,20 +202,28 @@ function openTab(t,detail=null){
  $('refresh').textContent=thread?'← Hội thoại':'↻ Làm mới'
  view.className=['calendar','photos'].includes(tab)?'grid c'+prefs.columns:''
  setupThread()
- if(t!=='camera')load()
+ if(t!=='camera')return load()
 }
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>openTab(b.dataset.tab))
 let expires=0,entries=[],month=new Date(),selected=0
-function signOut(){
+function resetPage(){
+ clearTimeout(renewTimer)
  session=null;run++;stopCamera();clearDraft();names.clear();lookup.clear()
  $('shell').hidden=true
  document.querySelectorAll('dialog').forEach(d=>d.close())
  view.replaceChildren()
- location.replace(location.href)
+ window.location.replace(window.location.href)
+}
+async function signOut(){
+ const old=active
+ active=null
+ if(old&&old===marker()){
+  localStorage.removeItem(sessionKey)
+  try{await storeTicket(old,null)}catch{}
+ }
+ resetPage()
 }
 $('exit').onclick=signOut
-window.addEventListener('pageshow',e=>{if(e.persisted)signOut()})
-document.addEventListener('visibilitychange',()=>{if(session&&Date.now()>=expires)signOut()})
 $('chats').onclick=()=>openTab('chat')
 $('friends').onclick=()=>openTab('friends')
 function drawMonth(){
@@ -597,12 +604,6 @@ function showPost(tile,m,full,author){
  const link=author.querySelector('button')
  if(link){link.hidden=true;author.onclick=()=>link.onclick();author.tabIndex=0;author.onkeydown=e=>{if(e.key==='Enter')link.onclick()}}
  if(m.user&&m.user!==session.localId)replyBar(m)
- let start
- frame.ontouchstart=e=>{start=e.touches[0].clientX}
- frame.ontouchend=e=>{
-  const delta=e.changedTouches[0].clientX-start
-  if(Math.abs(delta)>65)(delta<0?tile.nextElementSibling:tile.previousElementSibling)?.click()
- }
  $('sharePost').onclick=async()=>{
   try{
    const r=await fetch(full.src,{credentials:'omit',referrerPolicy:'no-referrer'})
@@ -653,6 +654,147 @@ $('clips').onclick=()=>{clipsOnly=!clipsOnly;$('clips').setAttribute('aria-press
 document.addEventListener('keydown',e=>{
  if(!selectedTile||!chooser.hidden||$('settings').open||e.target.closest('input,video'))return
  if(e.key==='Escape')leavePost()
- if(e.key==='ArrowRight')selectedTile.nextElementSibling?.click()
- if(e.key==='ArrowLeft')selectedTile.previousElementSibling?.click()
+ if(['ArrowRight','ArrowDown'].includes(e.key)){e.preventDefault();stepFeed(1)}
+ if(['ArrowLeft','ArrowUp'].includes(e.key)){e.preventDefault();stepFeed(-1)}
 })
+
+function feedEnabled(target){
+ if(!session||!chooser.hidden||document.querySelector('dialog[open]')||
+    target.closest?.('input,textarea,select,.viewerList,.replyBar'))return false
+ if(tab==='camera')return canvas.hidden&&!pending&&!sending
+ const draft=focusPost.querySelector('input')
+ return tab==='photos'&&!!selectedTile&&!draft?.value&&!draft?.disabled
+}
+async function stepFeed(direction){
+ if(!feedEnabled(document.body))return
+ if(tab==='camera'){
+  if(direction<0)return
+  const ready=openTab('photos'),seq=run
+  await ready
+  if(seq===run&&!selectedTile)view.querySelector('.tile')?.click()
+  return
+ }
+ const current=selectedTile,seq=run
+ if(direction<0&&!current.previousElementSibling){openTab('camera');return}
+ if(direction>0&&!current.nextElementSibling&&next&&!busy)await load(true)
+ if(seq!==run||selectedTile!==current||!feedEnabled(document.body))return
+ const dest=direction>0?current.nextElementSibling:current.previousElementSibling
+ if(!dest)return
+ dest.click()
+ if(!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+  focusPost.animate?.([{transform:'translateY('+direction*45+'px)',opacity:0.4},{transform:'none',opacity:1}],{duration:210,easing:'ease-out'})
+}
+let lastWheel=-Infinity,wheelSum=0,wheelUsed=false
+document.addEventListener('wheel',e=>{
+ if(e.ctrlKey||e.metaKey||e.shiftKey||Math.abs(e.deltaY)<=Math.abs(e.deltaX)||!feedEnabled(e.target))return
+ if(tab==='camera'&&e.deltaY<0)return
+ e.preventDefault()
+ if(e.timeStamp-lastWheel>200){wheelUsed=false;wheelSum=0}
+ lastWheel=e.timeStamp
+ if(wheelUsed)return
+ if(wheelSum*e.deltaY<0)wheelSum=0
+ wheelSum+=e.deltaY*(e.deltaMode===1?18:e.deltaMode===2?window.innerHeight:1)
+ if(Math.abs(wheelSum)>=32){wheelUsed=true;stepFeed(Math.sign(wheelSum))}
+},{passive:false})
+let touchStart
+document.addEventListener('touchstart',e=>{
+ touchStart=e.touches.length===1&&feedEnabled(e.target)?e.touches[0]:null
+},{passive:true})
+document.addEventListener('touchcancel',()=>{touchStart=null})
+document.addEventListener('touchend',e=>{
+ if(!touchStart)return
+ const dx=touchStart.clientX-e.changedTouches[0].clientX,dy=touchStart.clientY-e.changedTouches[0].clientY
+ touchStart=null
+ if(Math.abs(dy)>55&&Math.abs(dy)>Math.abs(dx)*1.25)stepFeed(Math.sign(dy))
+ else if(selectedTile&&Math.abs(dx)>65&&Math.abs(dx)>Math.abs(dy)*1.25)stepFeed(Math.sign(dx))
+})
+
+// A per-login marker prevents an in-flight renewal from restoring a logged-out account.
+const sessionKey='sona.active.v1'
+function marker(){try{return localStorage.getItem(sessionKey)}catch{return null}}
+let active=marker(),renewTimer,renewing=false,volatileTicket
+async function storeTicket(id,value){
+ const db=await new Promise((resolve,reject)=>{
+  const req=indexedDB.open('sona-login',1)
+  req.onupgradeneeded=()=>req.result.createObjectStore('tickets')
+  req.onerror=()=>reject(req.error)
+  req.onsuccess=()=>resolve(req.result)
+ })
+ try{
+  return await new Promise((resolve,reject)=>{
+   const tx=db.transaction('tickets',value===undefined?'readonly':'readwrite')
+   const store=tx.objectStore('tickets')
+   const req=value===undefined?store.get(id):value===null?store.delete(id):store.put(value,id)
+   tx.oncomplete=()=>resolve(req.result)
+   tx.onabort=()=>reject(tx.error)
+  })
+ }finally{db.close()}
+}
+function acceptSession(user){
+ const first=!session
+ session={idToken:user.idToken,localId:user.localId}
+ expires=Date.now()+1000*(Number(user.expiresIn)||3600)
+ clearTimeout(renewTimer)
+ renewTimer=setTimeout(renew,Math.max(1000,expires-Date.now()-180000))
+ if(first){
+  $('login').hidden=true;$('shell').hidden=false
+  names.set(session.localId,'Bạn');openTab('photos')
+ }
+}
+async function startSession(user){
+ const ticket={uid:user.localId,refresh:user.refreshToken}
+ active=null;volatileTicket=ticket
+ if(ticket.refresh){
+  try{
+   const id=crypto.randomUUID()
+   await storeTicket(id,ticket)
+   localStorage.setItem(sessionKey,id)
+   active=id;volatileTicket=null
+  }catch{alert('Trình duyệt chặn lưu phiên. Bạn sẽ cần đăng nhập lại khi mở trang.')}
+ }
+ acceptSession(user)
+}
+async function renew(){
+ if(renewing||(!active&&!volatileTicket))return
+ const id=active,previous=session
+ const valid=()=>active===id&&session===previous&&(!id||marker()===id)
+ renewing=true
+ try{
+  const ticket=id?await storeTicket(id):volatileTicket
+  if(!valid())return
+  if(!ticket?.refresh){await signOut();return}
+  const response=await fetch('https://securetoken.googleapis.com/v1/token?key='+locketKey,{
+   method:'POST',cache:'no-store',credentials:'omit',redirect:'error',
+   body:new URLSearchParams({grant_type:'refresh_token',refresh_token:ticket.refresh})
+  })
+  const result=await response.json()
+  if(!valid())return
+  if(['INVALID_REFRESH_TOKEN','TOKEN_EXPIRED','USER_DISABLED','USER_NOT_FOUND','INVALID_GRANT'].includes(result.error?.message)){
+   await signOut();return
+  }
+  if(!response.ok||result.user_id!==ticket.uid||!result.id_token)throw Error()
+  if(result.refresh_token&&result.refresh_token!==ticket.refresh){
+   ticket.refresh=result.refresh_token
+   if(id)await storeTicket(id,ticket)
+   if(!valid()){if(id)await storeTicket(id,null);return}
+  }
+  acceptSession({localId:ticket.uid,idToken:result.id_token,expiresIn:result.expires_in})
+  if(previous&&status.dataset.retry){delete status.dataset.retry;status.textContent=''}
+ }catch{
+  if(valid()){
+   if(previous)status.dataset.retry='1'
+   const output=previous?status:auth.querySelector('output')
+   output.textContent='Chưa kết nối được Firebase. Sona sẽ thử lại sau 30 giây.'
+   clearTimeout(renewTimer);renewTimer=setTimeout(renew,30000)
+  }
+ }finally{renewing=false}
+}
+function resume(){
+ if(active!==marker())return resetPage()
+ if(!document.hidden&&Date.now()+180000>=expires)renew()
+}
+window.addEventListener('storage',e=>{if(e.key===sessionKey||e.key===null)resume()})
+window.addEventListener('pageshow',e=>{if(e.persisted)resume()})
+window.addEventListener('online',resume)
+document.addEventListener('visibilitychange',resume)
+if(active)renew()

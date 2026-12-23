@@ -132,3 +132,4 @@ body:has(#privacy:not([hidden])) #login{padding-bottom:260px}
 .replyBar input{min-width:0;padding-left:10px}
 .replyBar button{font-size:21px}
 .replyBar button:last-child{background:#fff2;width:34px;flex-shrink:0;line-height:24px}
+#shell.single .momentFrame,#studio .frame{touch-action:pan-x pinch-zoom}
