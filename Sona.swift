@@ -371,7 +371,7 @@ struct LocketView:View {
                 if account.signed {
                     Button {work=Task{await account.update()}} label:{Image(systemName:"arrow.clockwise").pill()}.disabled(account.busy).help("Đồng bộ ngay")
                     Button("Đăng xuất"){work?.cancel();account.logout();author="";selection=nil;email="";people=false}.pill()
-                } else {Text("Sona 1.9").foregroundStyle(.secondary)}
+                } else {Text("Sona 1.10").foregroundStyle(.secondary)}
             }
             if !account.message.isEmpty {Text(account.message).foregroundStyle(.orange).textSelection(.enabled).fixedSize(horizontal:false,vertical:true)}
             if !account.signed {
@@ -633,10 +633,45 @@ struct Inbox:View {
             if more || cursor == nil || (selected==nil ? threads.count:lines.count)<=100 {cursor=next}
         } catch {if key==reload && !Task.isCancelled {self.error=error.localizedDescription}}
     }
+    @State var draft=""
+    @State var sendingChat=false
+    @State var delivery=""
+    @ViewBuilder func avatar(_ t:ThreadSummary,_ size:CGFloat)->some View {
+        Group {
+            if let uid=t.recipient(account.me),let photo=account.avatars[uid] {
+                HistoryTile(photo:photo)
+            } else {
+                Text(String(title(t).prefix(1))).frame(width:size,height:size).background(pink.opacity(0.25))
+            }
+        }.frame(width:size,height:size).clipShape(Circle())
+    }
+    func submit(_ t:ThreadSummary){
+        guard !sendingChat,!draft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else{return}
+        let message=draft
+        sendingChat=true;delivery="Đang gửi…"
+        Task {
+            defer {sendingChat=false}
+            do {
+                try await account.sendChat(t,text:message)
+                guard selected?.id==t.id else{return}
+                draft="";delivery="Locket đã nhận tin."
+            } catch {
+                delivery="Chưa xác nhận. Kiểm tra trên điện thoại trước khi gửi lại."
+            }
+            reload=UUID()
+        }
+    }
     var body:some View {
         VStack {
             HStack {
-                if let selected {Button("‹  "+title(selected)){self.selected=nil;lines=[];cursor=nil;reload=UUID()}.lineLimit(1)}
+                if let selected {
+                    Button {self.selected=nil;lines=[];draft="";delivery="";cursor=nil;reload=UUID()} label:{Image(systemName:"chevron.left").pill()}.disabled(sendingChat)
+                    Spacer()
+                    VStack(spacing:2){
+                        avatar(selected,56)
+                        Text(title(selected)).lineLimit(1).padding(.horizontal,12).padding(.vertical,4).background(.white.opacity(0.1),in:Capsule())
+                    }
+                }
                 else {Text("Hội thoại · "+String(threads.count))}
                 Spacer()
                 if busy {ProgressView().controlSize(.small)}
@@ -645,11 +680,12 @@ struct Inbox:View {
             if !error.isEmpty {Text(error).foregroundStyle(.orange)}
             ScrollView {
                 LazyVStack(spacing:14) {
+                    if selected != nil && cursor != nil {Button("Tin cũ hơn"){Task{await load(more:true)}}.disabled(busy)}
                     if selected==nil {
                         ForEach(threads){t in
                             Button {selected=t;cursor=nil;lines=[];reload=UUID()} label:{
                                 HStack {
-                                    Text(String(title(t).prefix(1))).frame(width:46,height:46).background(pink.opacity(0.25),in:Circle())
+                                    avatar(t,46)
                                     VStack(alignment:.leading,spacing:5) {
                                         Text(title(t)).font(.headline).lineLimit(1)
                                         Text(t.preview.isEmpty ? "Mở hội thoại":t.preview).foregroundStyle(.secondary).lineLimit(1)
@@ -660,23 +696,33 @@ struct Inbox:View {
                             }
                         }
                     } else {
-                        ForEach(lines){line in
+                        ForEach(lines.reversed()){line in
                             let mine=line.sender==account.me
                             VStack(alignment:mine ? .trailing:.leading,spacing:4){
-                                Text(line.text).padding(11).background(mine ? Color.purple:.white.opacity(0.12),in:RoundedRectangle(cornerRadius:17)).textSelection(.enabled)
+                                if let photo=line.photo {HistoryTile(photo:photo).frame(maxWidth:280).clipShape(RoundedRectangle(cornerRadius:35))}
+                                if !line.text.isEmpty {
+                                    Text(line.text).foregroundStyle(mine ? Color.black:Color.white).padding(.horizontal,15).padding(.vertical,10).background(mine ? Color.white.opacity(0.93):Color.white.opacity(0.12),in:RoundedRectangle(cornerRadius:21)).textSelection(.enabled)
+                                }
                                 if let time=line.time {Text(time.formatted()).font(.caption).foregroundStyle(.secondary)}
                             }.frame(maxWidth:.infinity,alignment:mine ? .trailing:.leading)
                         }
                     }
                     if !busy && error.isEmpty && (selected==nil ? threads.isEmpty:lines.isEmpty){Text("Locket chưa trả về tin nhắn.")}
-                    if cursor != nil {Button("Tải thêm"){Task{await load(more:true)}}.disabled(busy).pill()}
+                    if selected==nil && cursor != nil {Button("Tải thêm"){Task{await load(more:true)}}.disabled(busy).pill()}
                 }
-            }.id(selected?.id)
-            Text("Chỉ đọc · Mới nhất ở trên").font(.caption).foregroundStyle(.secondary)
+            }.defaultScrollAnchor(selected==nil ? .top:.bottom).id(selected?.id)
+            if let t=selected,t.recipient(account.me) != nil {
+                if !delivery.isEmpty {Text(delivery).font(.caption).foregroundStyle(.secondary)}
+                HStack(spacing:8){
+                    TextField("Tin nhắn…",text:$draft).textFieldStyle(.plain).onSubmit{submit(t)}
+                    ForEach(["🔥","💛","😍"],id:\.self){icon in Button(icon){draft+=icon}.font(.title2)}
+                    Button {submit(t)} label:{Image(systemName:"arrow.up.circle.fill").font(.title).foregroundStyle(pink)}.help("Gửi tin nhắn").disabled(draft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
+                }.padding(12).background(.white.opacity(0.09),in:Capsule()).overlay(Capsule().stroke(.white.opacity(0.22))).disabled(sendingChat)
+            }
         }.task(id:reload){
             await load(more:false)
             while !Task.isCancelled && error.isEmpty {
-                do {try await Task.sleep(for:.seconds(45))} catch{return}
+                do {try await Task.sleep(for:.seconds(12))} catch{return}
                 if !busy && NSApp.isActive {await load(more:false)}
             }
         }

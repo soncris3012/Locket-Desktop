@@ -88,6 +88,7 @@ struct RemotePhoto:Identifiable {
     @Published var busy=false
     @Published var message=""
     @Published var photos=[RemotePhoto]()
+    @Published var avatars=[String:RemotePhoto]()
     @Published var names=[String:String]()
     @Published var contacts=[String]()
     @Published var last:Date?
@@ -165,7 +166,7 @@ struct RemotePhoto:Identifiable {
         receipt=nil;dates=[:];known=[];friendError="";friendsReady=false;loadingFriends=false
         progress="";historyDone=false;historyError="";cursor=nil;pages=[];skipped=0
         generation=UUID()
-        signed=false;busy=false;message="";photos=[];names=[:];contacts=[];last=nil;feedOK=false
+        signed=false;busy=false;message="";photos=[];avatars=[:];names=[:];contacts=[];last=nil;feedOK=false
         expiryTask?.cancel();expiryTask=nil;uid="";token="";expiry = .distantPast
     }
     func login(_ email:String,_ password:String) async {
@@ -246,6 +247,9 @@ struct RemotePhoto:Identifiable {
                 guard g==generation else{return}
                 let root=profile["result"] as? Object ?? profile
                 let data=root["data"] as? Object ?? root
+                if let raw=(data["profile_picture_url"] ?? data["profilePictureUrl"] ?? data["photo_url"]) as? String {
+                    avatars[friend]=RemotePhoto(["thumbnail_url":raw])
+                }
                 let first=(data["first_name"] ?? data["firstName"]) as? String ?? ""
                 let family=(data["last_name"] ?? data["lastName"]) as? String ?? ""
                 let label=(first+" "+family).trimmingCharacters(in:.whitespaces)
@@ -323,14 +327,16 @@ struct ThreadSummary:Identifiable {
 }
 struct ChatLine:Identifiable {
     let id:String,sender:String,text:String
+    let photo:RemotePhoto?
     let time:Date?
     init?(_ doc:Object) {
         guard let key=doc["name"] as? String,let fields=doc["fields"] as? [String:Object] else{return nil}
         let f=fields.mapValues(History.decode)
         id=key; sender=f["sender"] as? String ?? ""
+        photo=RemotePhoto(f["moment"] as? Object ?? f)
         let body=f["body"] as? String ?? ""
         let reactions=(f["reactions"] as? [Object] ?? []).compactMap{$0["emoji"] as? String}.joined()
-        text=(body.isEmpty ? "Tin nhắn đa phương tiện":body)+(reactions.isEmpty ? "":"  "+reactions)
+        text=(body.isEmpty && photo==nil ? "Tin nhắn đa phương tiện":body)+(reactions.isEmpty ? "":"  "+reactions)
         time=(f["created_at"] as? Double).map(Date.init(timeIntervalSince1970:))
     }
 }
@@ -348,5 +354,31 @@ extension Account {
         try Task.checkCancellation()
         guard g==generation else{throw CancellationError()}
         return (data["documents"] as? [Object] ?? [],data["nextPageToken"] as? String)
+    }
+}
+
+extension ThreadSummary {
+    func recipient(_ me:String)->String? {
+        let others=members.filter{$0 != me}
+        guard others.count==1,!others[0].isEmpty else{return nil}
+        return others[0]
+    }
+}
+extension Account {
+    func sendChat(_ thread:ThreadSummary,text:String) async throws {
+        let g=generation
+        let msg=text.trimmingCharacters(in:.whitespacesAndNewlines)
+        guard signed,Date()<expiry,let receiver=thread.recipient(uid),!msg.isEmpty else {throw Issue("Cần đăng nhập và chọn hội thoại cá nhân.")}
+        let body:Object=["receiver_uid":receiver,"msg":msg,"moment_uid":NSNull(),"from_memory":false,
+                         "intensity":["value":"0","@type":"type.googleapis.com/google.protobuf.Int64Value"],
+                         "client_token":UUID().uuidString]
+        let reply=try await Network.json("https://api.locketcamera.com/sendChatMessageV2",["data":body],token:token)
+        guard generation==g else{throw CancellationError()}
+        let root=reply["result"] as? Object ?? reply
+        let data=root["data"] as? Object ?? root
+        let conversation=data["conversation_uid"] as? String
+        guard ![reply,root,data].contains(where:{$0["error"] != nil || $0["success"] as? Bool == false || ($0["status"] as? Int ?? 0)>=400}),
+              conversation==thread.id || (conversation==nil && !(data["msg_id"] as? String ?? "").isEmpty)
+        else {throw Issue("Chưa xác nhận được tin nhắn.")}
     }
 }
