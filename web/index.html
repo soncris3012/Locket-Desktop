@@ -2,16 +2,18 @@
 <body><main id="login"><section class="hero"><div class="brand"><b>♥</b> Sona</div>
 <div class="art"><div class="post p1"></div><div class="post p2"></div><div class="post p3"></div><span>♥</span></div>
 <div class="intro"><h1>Gần nhau hơn<br>qua từng <em>khung hình.</em></h1><p>Chụp, đăng ảnh và xem trò chuyện của bạn trên Locket.</p></div></section>
-<form id="auth"><small>SONA &nbsp; / &nbsp; WEB</small><h2>Kết nối Locket</h2><p>Dùng tài khoản Locket trên điện thoại của bạn.</p>
+<form id="auth"><small>SONA &nbsp; / &nbsp; LOCKET</small><h2>Kết nối Locket</h2><p>Dùng tài khoản Locket trên điện thoại của bạn.</p>
 <label>Email<input type="email" name="email" autocomplete="username" placeholder="ban@example.com" required></label>
 <label>Mật khẩu<input name="password" type="password" autocomplete="current-password" placeholder="Nhập mật khẩu" required></label>
 <button class="cta">Đăng nhập &nbsp; →</button><output></output>
-<p class="notice">Sona là ứng dụng độc lập. Mật khẩu được gửi trực tiếp đến Google Firebase. Phiên Locket kết thúc khi bạn tải lại hoặc đóng trang.</p></form></main>
-<section id="shell" hidden><header><div class="brand"><b>♥</b> Sona</div><nav><button data-tab="camera">Chụp ảnh</button><button data-tab="photos">Kỷ niệm</button><button data-tab="chat">Tin nhắn</button><button data-tab="friends">Bạn bè</button></nav><button id="prefs">Cài đặt</button><button id="exit">Đăng xuất</button></header>
-<main class="content"><div class="bar"><h2 id="heading"></h2><button id="refresh">↻ Làm mới</button></div><p id="status" role="status"></p><section id="studio" hidden>
+<p class="notice">Sona là ứng dụng độc lập. Mật khẩu được gửi trực tiếp đến Google Firebase. Phiên tối đa 55 phút, kết thúc khi bạn tải lại hoặc đóng trang.</p></form></main>
+<section id="shell" hidden><header><div class="brand"><b>♥</b> Sona</div><nav><button data-tab="calendar" aria-label="Kỷ niệm" title="Kỷ niệm"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v15H5z M5 10h14 M9 3v4 M15 3v4 M9 14h1 M14 14h1 M9 17h1"/></svg></button><button data-tab="camera" aria-label="Chụp ảnh" title="Chụp ảnh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8v10h-6v-7H9v7H3z"/></svg></button><button data-tab="chat" aria-label="Tin nhắn" title="Tin nhắn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14q3 0 3 4v7q0 3-4 3h-6l-6 4v-4q-4 0-4-4V8q0-4 3-4z"/></svg></button><button data-tab="photos" aria-label="Locket" title="Locket"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21C-7 9 5-2 12 6C19-2 31 9 12 21Z"/></svg></button></nav><button id="prefs">Cài đặt</button><button id="exit">Đăng xuất</button></header>
+<main class="content"><div class="bar"><h2 id="heading"></h2><button id="refresh">↻ Làm mới</button></div><p id="status" role="status"></p><div id="people" hidden><button id="chats">Chat Locket</button><button id="friends">Bạn bè</button></div>
+<section id="month" hidden><div class="bar"><button id="prev" aria-label="Tháng trước">‹</button><strong id="period"></strong><button id="next" aria-label="Tháng sau">›</button></div><div id="days"></div></section>
+<section id="studio" hidden>
 <div class="frame"><span>♥</span><video muted playsinline hidden></video><canvas hidden></canvas></div>
 <div class="actions"><button id="pick">Chọn ảnh</button><input type="file" id="file" accept="image/*" hidden>
-<button id="start">Bật camera</button><button id="snap" hidden>Chụp</button><button id="flip" hidden>Đổi camera</button><button id="reset" hidden>Chụp lại</button></div>
+<button id="start" aria-label="Bật camera">Bật camera</button><button id="snap" hidden aria-label="Chụp ảnh"></button><button id="flip" hidden>Đổi camera</button><button id="reset" hidden>Chụp lại</button></div>
 <div id="draft" hidden><input id="caption" maxlength="120" placeholder="Thêm chú thích…" aria-label="Chú thích">
 <button id="send">Đăng cho tất cả bạn bè</button></div>
 <p id="feedback" role="status"></p><button id="check" hidden>Kiểm tra lại</button><button id="done" hidden>Bỏ bản xem trước</button>

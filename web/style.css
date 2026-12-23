@@ -2,3 +2,37 @@
 @media(max-width:760px){#login{display:block;padding:12px}.hero{min-height:0;padding:20px;border-radius:24px}.art{width:130px;position:absolute;right:7%;top:4%;margin:0}.intro{margin-top:60px}.intro p{display:none}h1{font-size:26px}#auth{width:92%;margin:24px auto}header{padding:12px;justify-content:space-between;gap:0}nav{order:4;width:100%;justify-content:center;margin:12px auto 0;gap:0}.content{margin:0 auto;padding:8px}.grid{gap:4px}.row{padding:10px 3px}header button{font-size:14px}.bar,#status{padding:0 10px}.tile span{font-size:11px}}
 #studio{max-width:480px;margin:auto;text-align:center;padding-bottom:32px}.frame{position:relative;width:min(100%,55vh);aspect-ratio:1;margin:auto;border-radius:20%;overflow:hidden;background:radial-gradient(circle at top,#694479,#301940);display:grid;place-items:center;color:#eeb4fc;font-size:60px}.frame video,.frame canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.mirror{transform:scaleX(-1)}.actions{display:flex;justify-content:center;flex-wrap:wrap;gap:8px;margin:16px 0}#snap,#send,#start{background:#efb6ff;color:#311638}#draft input,#send{width:100%;margin:5px auto}button:disabled{opacity:.55;cursor:wait}
 @media(max-width:900px){header{flex-wrap:wrap}nav{order:4;width:100%;justify-content:center}nav button,.actions button{font-size:clamp(12px,3.5vw,15px);padding:10px 2vw}}
+#shell{min-height:100dvh;background:linear-gradient(145deg,#241612,#382126);padding-bottom:105px}
+#shell[data-tab=camera]{background:linear-gradient(145deg,#563570,#310e40)}
+.night #shell{background:linear-gradient(145deg,#202d44,#101723)}
+#shell header,.content{max-width:615px;margin:0 auto;padding:18px 22px}
+#shell header{justify-content:space-between;gap:8px;padding-bottom:0}
+#shell .brand{margin-right:auto;font-size:21px}
+#shell .brand b{background:none;color:#ffda26;width:auto}
+#shell button:not(.row,.tile){border-radius:99px}
+#shell header>button,#people,#month{background:#fff1;border:1px solid #fff2}
+#shell header>button{font-size:13px;padding:9px 13px}
+#shell nav{position:fixed;inset:auto 50% max(15px,env(safe-area-inset-bottom));transform:translateX(50%);width:min(310px,92vw);background:#ffffff22;backdrop-filter:blur(28px);border:1px solid #fff3;box-shadow:0 8px 30px #14091744;border-radius:50px;padding:5px;gap:0;z-index:10}
+#shell nav button{flex:1;height:52px;display:grid;place-items:center;color:#fff8}
+#shell nav button.active,#people .active{color:white;background:#0005}
+nav svg{width:23px;fill:currentColor;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round}
+nav button:first-child svg{fill:none;stroke-width:2}
+#people{display:flex;border-radius:30px;padding:4px;margin-bottom:14px}
+#people button{flex:1;padding:7px;font-size:14px;border:0}
+#month{border-radius:28px;padding:14px;margin-bottom:16px}
+#days{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;text-align:center}
+#days small{margin:15px 0 4px;color:#fffa;letter-spacing:0}
+#shell #days button{border-radius:23%;padding:0;aspect-ratio:1;overflow:hidden;border:2px solid #eb83ff}
+#days img{display:block;width:100%;height:100%;object-fit:cover}
+#shell #days button:disabled{cursor:default;border:none}
+#days .active{outline:2px solid white}
+.content h2{font-size:23px}.content .bar button{font-size:14px;padding:8px 14px}
+#status{font-size:13px;text-align:center;margin:10px auto}
+#shell[data-tab=camera] .content>.bar{justify-content:center;margin-bottom:18px}
+#studio .frame{border-radius:17%;box-shadow:inset 0 0 0 1px #fff2}
+.actions{align-items:center;gap:14px;margin:27px 0}
+#snap{width:74px;height:74px;background:white;border:4px solid #351244;outline:4px solid #ba78ff}
+#send{background:#ffda40}
+#login{background:linear-gradient(145deg,#2c1935,#28181a)}
+#auth input,.cta{border-radius:26px}
+@media(max-width:430px){#shell header,.content{padding:12px}.actions{gap:9px}#shell header>button{padding:9px}}

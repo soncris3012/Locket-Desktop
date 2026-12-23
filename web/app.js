@@ -18,14 +18,16 @@ async function sign(form,key){
  form.elements.password.value=''
  const res=await request('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key='+key,null,{email:data.get('email').trim(),password:data.get('password'),returnSecureToken:true})
  if(!res.idToken||!res.localId)throw Error('Cần xác minh thêm trong ứng dụng gốc.')
- return res
+ return {localId:res.localId,idToken:res.idToken,expiresIn:res.expiresIn}
 }
 auth.onsubmit=async e=>{
  e.preventDefault();const b=auth.querySelector('button'),out=auth.querySelector('output');b.disabled=true;out.textContent='Đang xác thực…'
  try{
   session=await sign(auth,locketKey);auth.reset();$('login').hidden=true;$('shell').hidden=false
-  names.set(session.localId,'Bạn');openTab('chat')
-  setTimeout(()=>location.reload(),Math.max(60,Number(session.expiresIn||3600)-30)*1000)
+  names.set(session.localId,'Bạn');openTab('camera')
+  const ttl=Math.max(1,Math.min(3300,Number(session.expiresIn||3600)-60))*1000
+  expires=Date.now()+ttl
+  setTimeout(signOut,ttl)
  }catch(err){out.textContent=explain(err)}finally{b.disabled=false}
 }
 const base='https://firestore.googleapis.com/v1/projects/locket-4252a/databases/'
@@ -74,6 +76,7 @@ function photo(m){
 }
 function render(d){
  const me=session.localId
+ if(tab==='calendar'){entries.push(d.moment||d);return}
  if(tab==='photos')return photo(d.moment||d)
  if(tab==='friends')return row([d.user||d.id],'Bạn Locket',null)
  if(thread){
@@ -92,11 +95,12 @@ async function load(more=false){
  const seq=run;busy=true;status.textContent='Đang tải…';$('more').hidden=true
  const user=esc(session.localId)
  try{
- const result=await (tab==='photos'?page('history/'+user+'/entries','date',next,'locket'):tab==='friends'?page('users/'+user+'/friends',null,next):thread?page('conversations/'+esc(thread.id)+'/messages','created_at',next):page('users/'+user+'/conversations','last_updated',next))
+ const result=await (['photos','calendar'].includes(tab)?page('history/'+user+'/entries','date',next,'locket'):tab==='friends'?page('users/'+user+'/friends',null,next):thread?page('conversations/'+esc(thread.id)+'/messages','created_at',next):page('users/'+user+'/conversations','last_updated',next))
  if(seq!==run)return
  for(const d of result.items)if(!seen.has(d.id)){render(d);seen.add(d.id)}
+ if(tab==='calendar')drawMonth()
  next=result.next
- status.textContent=seen.size?(thread?'Mới nhất ở trên · ':'')+view.childElementCount+' mục'+(next?' · Còn trang tiếp theo':''):'Locket chưa trả về dữ liệu.'
+ status.textContent=seen.size?(thread?'Mới nhất ở trên · ':'')+(tab==='calendar'?entries.length:view.childElementCount)+' mục'+(next?' · Còn trang tiếp theo':''):'Locket chưa trả về dữ liệu.'
  $('more').hidden=!next
  }catch(e){if(seq===run){status.textContent=explain(e);$('more').hidden=!more}}finally{if(seq===run)busy=false}
 }
@@ -106,15 +110,57 @@ function openTab(t,detail=null){
  $('refresh').hidden=t==='camera'
  $('more').hidden=true
  status.textContent=''
+ entries=[]
+ $('month').hidden=t!=='calendar'
+ $('people').hidden=!!detail||!['chat','friends'].includes(t)
+ $('chats').classList.toggle('active',t==='chat')
+ $('friends').classList.toggle('active',t==='friends')
+ $('shell').dataset.tab=t
  tab=t;thread=detail;next=null;seen.clear();run++;busy=false;view.replaceChildren()
- document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab))
- $('heading').textContent=thread?thread.ids.map(label).join(', ')||'Trò chuyện':{camera:'Chụp ảnh',photos:'Kỷ niệm',chat:'Tin nhắn',friends:'Bạn bè'}[tab]
+ document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.tab===(tab==='friends'?'chat':tab)))
+ $('heading').textContent=thread?thread.ids.map(label).join(', ')||'Trò chuyện':{camera:'Chụp ảnh',calendar:'Kỷ niệm',photos:'♥ Locket',chat:'Tin nhắn',friends:'Bạn bè'}[tab]
  $('refresh').textContent=thread?'← Hội thoại':'↻ Làm mới'
- view.className=tab==='photos'?'grid c'+prefs.columns:''
+ view.className=['calendar','photos'].includes(tab)?'grid c'+prefs.columns:''
  if(t!=='camera')load()
 }
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>openTab(b.dataset.tab))
-$('exit').onclick=()=>location.reload()
+let expires=0,entries=[],month=new Date(),selected=0
+function signOut(){
+ session=null;run++;stopCamera();clearDraft();names.clear();lookup.clear()
+ $('shell').hidden=true
+ document.querySelectorAll('dialog').forEach(d=>d.close())
+ view.replaceChildren()
+ location.replace(location.href)
+}
+$('exit').onclick=signOut
+window.addEventListener('pageshow',e=>{if(e.persisted)signOut()})
+document.addEventListener('visibilitychange',()=>{if(session&&Date.now()>=expires)signOut()})
+$('chats').onclick=()=>openTab('chat')
+$('friends').onclick=()=>openTab('friends')
+function drawMonth(){
+ const y=month.getFullYear(),m=month.getMonth(),days=$('days'),groups=new Map()
+ $('period').textContent='Tháng '+(m+1)+' · '+y
+ days.replaceChildren();view.replaceChildren()
+ for(const name of ['T2','T3','T4','T5','T6','T7','CN'])days.append(el('small',name))
+ for(const item of entries){
+  const d=new Date(item.date<1e11?item.date*1000:item.date)
+  if(d.getFullYear()!==y||d.getMonth()!==m)continue
+  if(!groups.has(d.getDate()))groups.set(d.getDate(),[])
+  groups.get(d.getDate()).push(item)
+ }
+ for(let i=0;i<(new Date(y,m,1).getDay()+6)%7;i++)days.append(el('span'))
+ for(let i=1;i<=new Date(y,m+1,0).getDate();i++){
+  const b=el('button',i),items=groups.get(i)||[],src=media(items[0]?.thumbnail_url||items[0]?.thumbnailUrl)
+  if(src){const img=el('img');img.src=src;img.alt='Ngày '+i;b.replaceChildren(img)}
+  b.disabled=!items.length;b.classList.toggle('active',i===selected)
+  b.onclick=()=>{selected=selected===i?0:i;drawMonth()}
+  days.append(b)
+ }
+ for(const [day,items] of groups)if(!selected||day===selected)items.forEach(photo)
+}
+for(const [id,delta] of [['prev',-1],['next',1]])$(id).onclick=()=>{
+ month=new Date(month.getFullYear(),month.getMonth()+delta,1);selected=0;drawMonth()
+}
 $('more').onclick=()=>load(true)
 $('refresh').onclick=()=>openTab(tab)
 $('prefs').onclick=()=>$('settings').showModal()
@@ -123,7 +169,7 @@ $('preview').onclose=()=>$('preview').querySelector('article').replaceChildren()
 function apply(p){
  prefs={theme:p.theme==='night'?'night':'plum',columns:[3,4,5].includes(+p.columns)?+p.columns:4}
  document.body.className=prefs.theme;$('theme').value=prefs.theme;$('columns').value=prefs.columns
- if(tab==='photos')view.className='grid c'+prefs.columns
+ if(['calendar','photos'].includes(tab))view.className='grid c'+prefs.columns
  localStorage.setItem('sona-settings',JSON.stringify(prefs))
 }
 try{apply(JSON.parse(localStorage.getItem('sona-settings'))||prefs)}catch{}
