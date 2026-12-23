@@ -385,7 +385,7 @@ struct LocketView:View {
                 if account.signed {
                     Button {work=Task{await account.update()}} label:{Image(systemName:"arrow.clockwise").pill()}.disabled(account.busy).help("Đồng bộ ngay")
                     Button("Đăng xuất"){work?.cancel();account.logout();author="";selection=nil;email="";people=false}.pill()
-                } else {Text("Sona 1.15").foregroundStyle(.secondary)}
+                } else {Text("Sona 1.15.1").foregroundStyle(.secondary)}
             }
             if !account.message.isEmpty {Text(account.message).foregroundStyle(.orange).textSelection(.enabled).fixedSize(horizontal:false,vertical:true)}
             if !account.signed {
@@ -396,7 +396,6 @@ struct LocketView:View {
                 TextField("Email Locket",text:$email).textFieldStyle(.plain).pill()
                 SecureField("Mật khẩu",text:$password).textFieldStyle(.plain).pill().onSubmit{signIn()}
                 Button(action:signIn){Text(account.busy ? "Đang kết nối…":"Đăng nhập và đồng bộ").frame(maxWidth:.infinity).pill(.yellow).foregroundStyle(.black)}.disabled(account.busy || password.isEmpty || email.isEmpty)
-                Text("Ứng dụng không chính thức. Thông tin đăng nhập được gửi tới Google Firebase. Phiên được lưu trong Keychain. Hãy đăng xuất khi dùng máy chung. Bạn xác nhận trước khi đăng ảnh. Locket có thể từ chối truy cập.").font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal:false,vertical:true)
                 Spacer()
             } else {
                 HStack {
