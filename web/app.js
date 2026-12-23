@@ -75,7 +75,20 @@ function photo(m){
  b.append(img,el('span',video?'▶':''))
  b.onclick=()=>{
   const area=$('preview').querySelector('article'),full=el(video?'video':'img')
-  full.src=video||src;full.controls=true
+  if(video){
+   full.controls=true;full.playsInline=true
+   if(src)full.poster=src
+   const retry=el('button','Video chưa phát được · Thử lại')
+   retry.hidden=true
+   full.onerror=()=>{retry.hidden=false}
+   retry.onclick=()=>{
+    retry.hidden=true;full.load()
+    full.play().catch(()=>{if(full.isConnected)retry.hidden=false})
+   }
+   full.onplaying=()=>{retry.hidden=true}
+   full.retryControl=retry
+  }
+  full.src=video||src
   const author=el('div',null,'author'),who=el('strong',names.get(m.user)||'Đang tải tên…')
   author.append(face(m.user),who,el('time',stamp(m.date)))
   area.replaceChildren(full,el('h3',m.caption||''),author)
@@ -83,6 +96,7 @@ function photo(m){
    who.textContent=n
    author.firstChild.replaceWith(face(m.user))
   })
+  if(video)full.after(full.retryControl)
   if(m.user===session.localId)addViewers(area,m)
   $('preview').showModal()
  }
@@ -195,7 +209,11 @@ $('more').onclick=()=>load(true)
 $('refresh').onclick=()=>openTab(tab)
 $('prefs').onclick=()=>$('settings').showModal()
 document.querySelectorAll('.close').forEach(b=>b.onclick=()=>b.parentElement.close())
-$('preview').onclose=()=>$('preview').querySelector('article').replaceChildren()
+$('preview').onclose=()=>{
+ const article=$('preview').querySelector('article'),video=article.querySelector('video')
+ if(video){video.onerror=null;video.pause();video.removeAttribute('src');video.load()}
+ article.replaceChildren()
+}
 function apply(p){
  prefs={theme:p.theme==='night'?'night':'plum',columns:[3,4,5].includes(+p.columns)?+p.columns:4}
  document.body.className=prefs.theme;$('theme').value=prefs.theme;$('columns').value=prefs.columns
