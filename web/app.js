@@ -77,14 +77,15 @@ function photo(m){
   const area=$('preview').querySelector('article'),full=el(video?'video':'img')
   full.src=video||src;full.controls=true
   area.replaceChildren(full,el('h3',m.caption||''),el('p',label(m.user)+' · '+stamp(m.date)))
+  if(m.user===session.localId)addViewers(area,m)
   $('preview').showModal()
  }
  view.append(b)
 }
 function render(d){
  const me=session.localId
- if(tab==='calendar'){entries.push(d.moment||d);return}
- if(tab==='photos')return photo(d.moment||d)
+ if(tab==='calendar'){entries.push(moment(d));return}
+ if(tab==='photos')return photo(moment(d))
  if(tab==='friends')return row([d.user||d.id],'Bạn Locket',null)
  if(thread){
   const mine=d.sender===me,wrap=el('div',null,'msg'+(mine?' own':'')),stack=el('div',null,'stack')
@@ -390,5 +391,35 @@ form.onsubmit=async e=>{
    input.value=drafts.get(id)||'';delivery.textContent=note;updateSend();input.focus()
    await syncChat(thread,true)
   }
+ }
+}
+
+import {moment,ownID,viewers} from './viewers.js'
+function addViewers(area,m){
+ const button=el('button','Ai đã xem?','viewButton'),list=el('section',null,'viewerList')
+ list.setAttribute('aria-live','polite')
+ area.append(button,list)
+ button.onclick=async()=>{
+  const id=ownID(m,session?.localId)
+  if(!id){list.textContent='Ảnh thiếu mã bài đăng Locket.';return}
+  button.disabled=true
+  list.textContent='Đang tải người xem…'
+  try{
+   const rows=viewers(await request('https://api.locketcamera.com/getMomentViews',session.idToken,{data:{moment_uid:id}}))
+   if(!list.isConnected)return
+   button.textContent='Làm mới người xem'
+   list.replaceChildren(el('strong',rows.length?rows.length+' người đã xem':'Chưa có người xem.'))
+   const tasks=rows.map(([uid,time])=>{
+    const item=el('div',null,'viewer'),name=el('span',label(uid))
+    item.append(face(uid),name,el('time',time?stamp(time):''));list.append(item)
+    return async()=>{
+     if(!list.isConnected||!session)return
+     name.textContent=await profile(uid)
+     item.firstChild.replaceWith(face(uid))
+    }
+   })
+   await Promise.all(Array.from({length:3},async()=>{while(tasks.length)await tasks.shift()()}))
+  }catch(e){list.textContent=explain(e)}
+  finally{button.disabled=false}
  }
 }

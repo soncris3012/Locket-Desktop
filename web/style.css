@@ -67,3 +67,7 @@ nav button:first-child svg{fill:none;stroke-width:2}
 #compose #submitChat{background:#efb6ff;color:#27152a;width:36px;height:36px;line-height:1}
 #delivery{text-align:right;font-size:12px;margin:0 10px 5px;color:#eee}
 .stack time{font-size:11px;color:#fff9;padding:0 6px}.conversation .content #more{order:0}.conversation #view{order:1}.conversation #compose{order:2}
+.viewButton{width:100%;background:#edb2ff;color:#321339;border-radius:26px}
+.viewButton:hover{color:white}.viewerList:not(:empty){margin-top:15px;padding:12px;background:#fff1;border-radius:18px;max-height:36dvh;overflow:auto}
+.viewer{display:flex;align-items:center;gap:10px;margin:12px 0}.viewer span{flex:1;overflow-wrap:anywhere}.viewer time{font-size:12px}.viewer .face img{border-radius:50%;height:32px}
+#preview{max-height:92dvh;overflow:auto}#preview .close{position:sticky;top:0;z-index:1;background:#463a50}
