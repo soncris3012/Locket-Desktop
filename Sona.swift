@@ -371,7 +371,7 @@ struct LocketView:View {
                 if account.signed {
                     Button {work=Task{await account.update()}} label:{Image(systemName:"arrow.clockwise").pill()}.disabled(account.busy).help("Đồng bộ ngay")
                     Button("Đăng xuất"){work?.cancel();account.logout();author="";selection=nil;email="";people=false}.pill()
-                } else {Text("Sona 1.11").foregroundStyle(.secondary)}
+                } else {Text("Sona 1.12").foregroundStyle(.secondary)}
             }
             if !account.message.isEmpty {Text(account.message).foregroundStyle(.orange).textSelection(.enabled).fixedSize(horizontal:false,vertical:true)}
             if !account.signed {
@@ -457,7 +457,7 @@ struct MomentPanel:View {
     @State var viewers:[History.Viewer]?
     @State var note=""
     @State var loading=false
-    @State var player:AVPlayer?
+    @StateObject private var playback = Playback()
     var body:some View {
         VStack {
             HStack {
@@ -466,12 +466,13 @@ struct MomentPanel:View {
                 Button("Đóng"){dismiss()}.keyboardShortcut(.cancelAction)
             }
             ScrollView {
-                if let player {VideoPlayer(player:player).frame(height:345)}
+                if let player=playback.player {MovieSurface(player:player).frame(width:340,height:340)}
                 else if photo.video != photo.url {CloudCard(photo:photo,by:"",db:db)}
                 if let url=photo.video {
-                    Button(player == nil ? "Phát video":"Dừng video") {
-                        if player != nil {player?.pause();player=nil}
-                        else {player=AVPlayer(url:url);player?.play()}
+                    if !playback.error.isEmpty {Text(playback.error).foregroundStyle(.orange)}
+                    Button(playback.player == nil ? (playback.error.isEmpty ? "Phát video":"Thử lại"):"Dừng video") {
+                        if playback.player != nil {playback.stop()}
+                        else {playback.play(url)}
                     }.padding(6)
                 }
                 if photo.author==account.me && !account.me.isEmpty {
@@ -505,7 +506,7 @@ struct MomentPanel:View {
                     }
                 }
             }
-        }.padding(18).frame(width:380,height:540).onDisappear{player?.pause()}
+        }.padding(18).frame(width:380,height:540).onDisappear{playback.stop()}.onChange(of:photo.id){playback.stop()}
     }
 }
 
