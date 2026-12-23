@@ -1,0 +1,8 @@
+*
+!*.swift
+!Info.plist
+!build.sh
+!README.md
+!LICENSE.upstream
+!.gitignore
+warm.swift

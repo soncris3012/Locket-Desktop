@@ -1,0 +1,286 @@
+import SwiftUI
+import UniformTypeIdentifiers
+@main struct SonaApp: App {
+    var body: some Scene {
+        Window("Sona",id:"sona") { Home().preferredColorScheme(.dark) }
+            .windowStyle(.hiddenTitleBar).defaultSize(width:475,height:735)
+    }
+}
+let pink = Color(red:0.89,green:0.52,blue:1)
+let mint = Color(red:0.42,green:0.95,blue:0.78)
+extension View {
+    func pill(_ color: Color = .white.opacity(0.105)) -> some View {
+        padding(.horizontal,17).frame(height:44).background(color,in:Capsule()).overlay(Capsule().stroke(.white.opacity(0.14)))
+    }
+}
+struct Thumb: View {
+    let url: URL
+    @State var image: CGImage?
+    var body: some View {
+        GeometryReader { g in
+            if let image { Image(decorative:image,scale:1).resizable().scaledToFill().frame(width:g.size.width,height:g.size.height).clipped() }
+        }.task(id:url) { let u = url; image = await Task.detached {Store.load(u,size:180)}.value }
+    }
+}
+struct Home: View {
+    @StateObject var db = Store()
+    @StateObject var cam = Camera()
+    @State var tab = 1
+    @State var pending: CGImage?
+    @State var caption = ""
+    @State var month = Date()
+    @State var list = [Moment]()
+    @State var pos = 0
+    @State var playing = false
+    @State var edit: Friend?
+    @State var confirm = false
+    @State var search = ""
+    @State var timer = false
+    @State var seconds = 0
+    @State var countdown: Task<Void,Never>?
+    let cal = Calendar.current
+    var photos: [Moment] { db.records.photos }
+    var friends: [Friend] { db.records.friends }
+    var body: some View {
+        ZStack {
+            LinearGradient(colors:tab == 1 ? [Color(red:0.34,green:0.21,blue:0.44),Color(red:0.19,green:0.055,blue:0.25)] : [Color(red:0.14,green:0.085,blue:0.07),Color(red:0.22,green:0.13,blue:0.15)],startPoint:.topLeading,endPoint:.bottomTrailing).ignoresSafeArea()
+            VStack(spacing:18) {
+                header
+                if tab == 1 { camera } else if tab == 0 { memories } else { chats }
+                HStack(spacing:0) {
+                    ForEach(0..<3) { i in
+                        Button { tab = i } label:{
+                            Image(systemName:["calendar","house.fill","bubble.left.fill"][i]).font(.title2).frame(width:74,height:52)
+                                .foregroundStyle(.white.opacity(tab == i ? 1:0.48)).background(.black.opacity(tab == i ? 0.32:0),in:Capsule())
+                        }.help(["Kỷ niệm","Camera","Trò chuyện"][i])
+                    }
+                }.padding(5).background(.white.opacity(0.13),in:Capsule()).overlay(Capsule().stroke(.white.opacity(0.18)))
+            }.padding(.horizontal,24).padding(.vertical,20).frame(maxWidth:615)
+        }.buttonStyle(.plain).font(.system(.body,design:.rounded,weight:.semibold)).foregroundStyle(.white)
+        .frame(minWidth:390,minHeight:600)
+        .onChange(of:tab) { stop() }
+        .onReceive(NotificationCenter.default.publisher(for:NSApplication.didResignActiveNotification)) { _ in stop() }
+        .onDisappear { stop() }
+        .sheet(item:$edit) { person in Editor(db:db,person:person) }
+        .sheet(isPresented:Binding(get:{!list.isEmpty},set:{if !$0 {list=[];playing=false}})) { viewer }
+        .alert("Sona",isPresented:Binding(get:{!db.error.isEmpty},set:{_ in db.error=""})) {Button("Đóng") {db.error=""}} message:{Text(db.error)}
+    }
+    var header: some View {
+        ZStack {
+            if tab == 1 {
+                Button { tab = 2 } label:{Label("\(friends.count) bạn bè",systemImage:"person.2.fill").pill()}
+            } else { Text(tab == 0 ? "Kỷ niệm":"Trò chuyện").font(.title2.bold()) }
+            HStack {
+                Button { NSWorkspace.shared.open(db.root) } label:{Image(systemName:"folder.fill").pill()}.help("Mở thư mục dữ liệu trên Mac")
+                Spacer()
+                if tab == 2 {
+                    Button {edit = Friend(name:"",address:"")} label:{Image(systemName:"square.and.pencil").pill(pink).foregroundStyle(.black)}.help("Thêm bạn")
+                } else {
+                    Menu {
+                        Text("Sona • Dữ liệu trên máy")
+                        Button("Nhập ảnh…"){pick()}
+                        Button("Mở Messages"){NSWorkspace.shared.open(URL(fileURLWithPath:"/System/Applications/Messages.app"))}
+                    } label:{Text("S").font(.title3.bold()).frame(width:42,height:42).background(pink.opacity(0.35),in:Circle())}.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                }
+            }
+        }.frame(height:46)
+    }
+    func stop() {countdown?.cancel();seconds=0;cam.stop()}
+    func pick() {
+        stop()
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        if panel.runModal() == .OK, let url = panel.url {
+            guard let image = Store.load(url) else {db.error="Không đọc được ảnh.";return}
+            pending=image;caption="";tab=1
+        }
+    }
+    func shutter() {
+        if let pending {
+            do {try db.add(pending,caption:caption); self.pending=nil;caption="";month=Date();tab=0} catch {db.error=error.localizedDescription}
+        } else if cam.frame == nil {cam.start()}
+        else if seconds>0 {countdown?.cancel();seconds=0}
+        else {
+            countdown = Task { @MainActor in
+                if timer {for i in [3,2,1] {seconds=i;do {try await Task.sleep(for:.seconds(1))} catch{return}}}
+                guard !Task.isCancelled else {return}
+                pending=cam.frame;stop()
+            }
+        }
+    }
+    var camera: some View {
+        VStack(spacing:15) {
+            GeometryReader { g in
+                let side = min(g.size.width,g.size.height)
+                ZStack {
+                    Color.black.opacity(0.28)
+                    if let image = pending ?? cam.frame {
+                        Image(decorative:image,scale:1).resizable().scaledToFit()
+                    } else {
+                        VStack(spacing:17) {
+                            Image(systemName:"camera.aperture").font(.system(size:82,weight:.thin)).foregroundStyle(pink)
+                            Text("Khoảnh khắc của bạn").font(.title.bold())
+                            if !cam.status.isEmpty {Text(cam.status).multilineTextAlignment(.center)}
+                            Button("Mở camera"){cam.start()}.pill(.white).foregroundStyle(.black)
+                            Button("Chọn ảnh từ Mac"){pick()}.foregroundStyle(pink)
+                        }.padding()
+                    }
+                    if seconds>0 {Text(String(seconds)).font(.system(size:80)).shadow(radius:8)}
+                    if pending == nil {
+                        VStack {HStack {
+                            Image(systemName:"lock.fill").help("Chỉ lưu trên Mac")
+                            Spacer()
+                            Button {timer.toggle()} label:{Label(timer ? "3s":"",systemImage:"timer").foregroundStyle(timer ? pink:.white)}.help("Hẹn giờ 3 giây")
+                        }.font(.title2);Spacer()}.padding(27).shadow(radius:3)
+                    }
+                }.frame(width:side,height:side).clipShape(RoundedRectangle(cornerRadius:side*0.155)).overlay(RoundedRectangle(cornerRadius:side*0.155).stroke(.white.opacity(0.12))).position(x:g.size.width/2,y:g.size.height/2)
+            }
+            if pending != nil {TextField("Thêm chú thích…",text:$caption).textFieldStyle(.plain).pill()}
+            HStack {
+                Button {pick()} label:{Image(systemName:"photo.on.rectangle.angled").font(.title).frame(width:62,height:50)}.help("Chọn ảnh")
+                Spacer()
+                Button(action:shutter) {
+                    Circle().fill(.white).frame(width:67,height:67).padding(6).overlay(Circle().stroke(pink,lineWidth:4))
+                        .overlay(Image(systemName:pending == nil ? (seconds>0 ? "xmark":"camera.fill"):"checkmark").font(.title).foregroundStyle(.purple))
+                }.help(pending == nil ? "Mở camera hoặc chụp":"Lưu ảnh")
+                Spacer()
+                Button {stop();pending=nil;caption=""} label:{Image(systemName:"xmark.circle").font(.title).frame(width:62,height:50)}.disabled(pending == nil && cam.frame == nil && cam.status.isEmpty).help("Hủy ảnh và tắt camera")
+            }.padding(.horizontal,24)
+            if pending != nil {Button("Lưu vào kỷ niệm",action:shutter)}
+            else {Button {show(photos)} label:{Label("Lịch sử  ·  \(photos.count)",systemImage:"photo.stack.fill")}}
+        }
+    }
+    func show(_ items:[Moment],play:Bool=false) {
+        if items.isEmpty {tab=0;return}
+        pos=0;playing=play;list=items
+    }
+    var memories: some View {
+        let start = cal.dateInterval(of:.month,for:month)!.start
+        let offset = (cal.component(.weekday,from:start)+5)%7
+        let days = cal.range(of:.day,in:.month,for:start)!.count
+        let groups = Dictionary(grouping:photos) {cal.startOfDay(for:$0.date)}
+        let year = cal.component(.year,from:month)
+        let reel = photos.filter{cal.component(.year,from:$0.date)==year}
+        return ScrollView {
+            VStack(spacing:18) {
+                HStack {
+                    Button {month=cal.date(byAdding:.month,value:-1,to:month)!} label:{Image(systemName:"chevron.left").padding()}
+                    Spacer()
+                    Button("Tháng \(cal.component(.month,from:month)) · \(String(year))"){month=Date()}.font(.title2.bold())
+                    Spacer()
+                    Button {month=cal.date(byAdding:.month,value:1,to:month)!} label:{Image(systemName:"chevron.right").padding()}
+                }
+                LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:7),count:7),spacing:8) {
+                    ForEach(["T2","T3","T4","T5","T6","T7","CN"],id:\.self){Text($0).foregroundStyle(.secondary)}
+                    ForEach(0..<(days+offset),id:\.self) { n in
+                        let day = cal.date(byAdding:.day,value:n-offset,to:start)!
+                        let items = groups[day] ?? []
+                        let today = cal.isDateInToday(day)
+                        Button {if items.isEmpty {tab=1} else {show(items)}} label:{
+                            ZStack {
+                                RoundedRectangle(cornerRadius:12).fill(.white.opacity(0.09))
+                                if let m = items.first {Thumb(url:db.url(m)).clipShape(RoundedRectangle(cornerRadius:12))}
+                                else {Text(today ? "+" : String(n-offset+1)).foregroundStyle(today ? pink:.white.opacity(0.6))}
+                            }.aspectRatio(1,contentMode:.fit).overlay(RoundedRectangle(cornerRadius:12).stroke(today || !items.isEmpty ? pink:.clear,lineWidth:3))
+                        }.disabled(!today && items.isEmpty).opacity(n<offset ? 0:1)
+                    }
+                }.padding(.horizontal,15).padding(.bottom,18)
+            }.background(.white.opacity(0.07),in:RoundedRectangle(cornerRadius:24))
+            Button {show(Array(reel.reversed()),play:true)} label:{
+                HStack {
+                    VStack(alignment:.leading){Text("REWIND").font(.headline);Text(String(year).replacingOccurrences(of:"0",with:"♥")).font(.largeTitle.bold())}
+                    Spacer()
+                    Label("Phát",systemImage:"play.fill").pill(.black.opacity(0.18))
+                }.padding(23).foregroundStyle(Color(red:0.08,green:0.27,blue:0.22)).background(mint,in:RoundedRectangle(cornerRadius:28))
+            }.disabled(reel.isEmpty).padding(.top,10)
+            Button {if photos.isEmpty {pick()} else {show(photos)}} label:{Label(photos.isEmpty ? "Thêm ảnh đầu tiên":"Tất cả · \(photos.count) ảnh",systemImage:"heart.fill").pill()}.padding()
+        }.scrollIndicators(.hidden)
+    }
+    var chats: some View {
+        VStack {
+            TextField("Tìm bạn bè",text:$search).textFieldStyle(.plain).pill()
+            if friends.isEmpty {
+                Spacer()
+                Image(systemName:"bubble.left.and.bubble.right.fill").font(.system(size:55)).foregroundStyle(pink)
+                Text("Trò chuyện qua Messages").font(.title2.bold()).padding(.top)
+                Text("Lưu liên hệ và soạn nháp trên Mac.\nBạn tự gửi trong ứng dụng Messages.").multilineTextAlignment(.center).foregroundStyle(.secondary)
+                Button("Thêm bạn"){edit=Friend(name:"",address:"")}.pill(pink).foregroundStyle(.black).padding()
+                Spacer()
+            } else {
+                ScrollView {
+                    ForEach(friends.filter{ search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) }) { person in
+                        Button {edit=person} label:{
+                            HStack(spacing:16) {
+                                Text(String(person.name.prefix(1)).uppercased()).font(.title2).frame(width:58,height:58).background(.white.opacity(0.1),in:Circle()).overlay(Circle().stroke(person.draft.isEmpty ? .white.opacity(0.14):pink,lineWidth:3))
+                                VStack(alignment:.leading,spacing:5) {
+                                    Text(person.name).font(.title3.bold())
+                                    Text(person.draft.isEmpty ? person.address:"Nháp · "+person.draft).foregroundStyle(.secondary).lineLimit(1)
+                                }
+                                Spacer();Image(systemName:"chevron.right")
+                            }.padding(8)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    @ViewBuilder var viewer: some View {
+        if list.indices.contains(pos) {
+            let m = list[pos]
+            VStack(spacing:14) {
+                HStack {
+                    Button("Đóng"){playing=false;list=[]}
+                    Spacer();Text("\(pos+1) / \(list.count)");Spacer()
+                    Button {playing=false;confirm=true} label:{Image(systemName:"trash")}
+                }
+                if let image=Store.load(db.url(m),size:1300) {Image(decorative:image,scale:1).resizable().scaledToFit().frame(width:360,height:360).clipShape(RoundedRectangle(cornerRadius:28))}
+                Text(m.caption).lineLimit(3)
+                Text(m.date.formatted()).foregroundStyle(.secondary)
+                HStack {
+                    Button("Trước"){pos-=1}.disabled(pos==0)
+                    Button(playing ? "Dừng":"Phát"){playing.toggle()}
+                    ShareLink(item:db.url(m)){Text("Chia sẻ")}
+                    Button("Sau"){pos+=1}.disabled(pos+1==list.count)
+                }
+            }.padding(22).task(id:"\(playing)-\(pos)") {
+                guard playing else{return}
+                do {try await Task.sleep(for:.seconds(2))} catch{return}
+                if pos+1<list.count {pos+=1} else {playing=false}
+            }.alert("Chuyển ảnh này vào Thùng rác?",isPresented:$confirm) {
+                Button("Hủy",role:.cancel){}
+                Button("Xóa",role:.destructive){list=[];do {try db.remove(m)} catch {db.error=error.localizedDescription}}
+            }
+        }
+    }
+}
+struct Editor: View {
+    @ObservedObject var db: Store
+    @State var person: Friend
+    @Environment(\.dismiss) var dismiss
+    @State var error=""
+    var body: some View {
+        VStack(alignment:.leading,spacing:16) {
+            Text("Liên hệ trên Mac").font(.title.bold())
+            TextField("Tên bạn bè",text:$person.name)
+            TextField("Số điện thoại hoặc email iMessage",text:$person.address)
+            TextField("Tin nhắn nháp",text:$person.draft,axis:.vertical).lineLimit(3...6)
+            Text("Chỉ lưu bản nháp. Xác nhận gửi trong Messages.").foregroundStyle(.secondary)
+            if !error.isEmpty {Text(error).foregroundStyle(.red)}
+            HStack {
+                Button("Hủy"){dismiss()}
+                if db.records.friends.contains(where:{$0.id==person.id}) {Button("Xóa",role:.destructive){save(true)}}
+                Spacer()
+                Button("Lưu"){save(false)}.disabled(person.name.trimmingCharacters(in:.whitespaces).isEmpty)
+                Button("Mở Messages") {
+                    guard let service = NSSharingService(named:.composeMessage) else {error="Messages không khả dụng";return}
+                    service.recipients=[person.address]
+                    guard service.canPerform(withItems:[person.draft]) else {error="Không thể soạn tin.";return}
+                    do {try db.save(person);dismiss();service.perform(withItems:[person.draft])} catch {self.error=error.localizedDescription}
+                }.disabled(person.name.isEmpty || person.address.isEmpty || person.draft.isEmpty)
+            }
+        }.padding(24).frame(width:410)
+    }
+    func save(_ delete:Bool) {
+        do {try db.save(person,delete:delete);dismiss()} catch {self.error=error.localizedDescription}
+    }
+}
