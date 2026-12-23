@@ -24,3 +24,6 @@ Chụp ảnh, chọn Đăng lên Locket và kiểm tra ảnh vuông trước khi
 
 ## Sona 1.5
 Yêu cầu Homebrew webp trên Apple Silicon. Dùng bash test.sh để thử ngoại tuyến và bash build.sh để đóng gói. Ảnh đăng là WebP, ảnh lưu trên máy vẫn là JPEG. Phân biệt từ chối tạo phiên tải với từ chối gửi ảnh. Không tự thử lại sau HTTP 403. Không lưu phản hồi thô hoặc token vào nhật ký.
+
+## Sona 1.6
+Khi phản hồi đăng bài chưa rõ, đối chiếu tên tệp và chủ bài với lịch sử gần đây tối đa ba lần. Nút Kiểm tra lại chỉ đọc dữ liệu. Nút Đã thấy trên iPhone đóng ảnh nháp mà không gửi lại. Trạng thái này chỉ được giữ trong phiên.

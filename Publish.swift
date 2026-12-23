@@ -96,3 +96,22 @@ enum Publish {
         }
     }
 }
+
+struct PostReceipt {
+    let owner:String
+    let filename:String
+    static func filename(_ url:URL)->String {
+        let path=url.path(percentEncoded:true)
+        return (path.removingPercentEncoding ?? path).components(separatedBy:"/").last ?? ""
+    }
+    func matches(_ photo:RemotePhoto)->Bool {
+        !filename.isEmpty && !owner.isEmpty && photo.author==owner && Self.filename(photo.url)==filename
+    }
+    func verify(delays:[UInt64]=[0,1,3],read:() async throws -> [RemotePhoto]) async throws -> RemotePhoto? {
+        for seconds in delays {
+            try await Task.sleep(for:.seconds(seconds))
+            if let match=try await read().first(where:matches) {return match}
+        }
+        return nil
+    }
+}

@@ -91,6 +91,7 @@ struct RemotePhoto:Identifiable {
 @MainActor final class Account:ObservableObject {
     @Published var signed=false
     @Published var posting=false
+    @Published var receipt:PostReceipt?
     @Published var busy=false
     @Published var message=""
     @Published var photos=[RemotePhoto]()
@@ -167,7 +168,7 @@ struct RemotePhoto:Identifiable {
         return try History.viewers(result)
     }
     func logout(){
-        dates=[:];known=[];friendError="";friendsReady=false;loadingFriends=false
+        receipt=nil;dates=[:];known=[];friendError="";friendsReady=false;loadingFriends=false
         progress="";historyDone=false;historyError="";cursor=nil;pages=[];skipped=0
         generation=UUID()
         signed=false;busy=false;message="";photos=[];names=[:];contacts=[];last=nil;feedOK=false
@@ -261,6 +262,7 @@ struct RemotePhoto:Identifiable {
 
 extension Account {
     func publish(_ image:CGImage,caption:String,owner:String) async throws {
+        guard receipt==nil else {throw Issue("Hãy kiểm tra bài trước khi gửi lại.")}
         guard signed,uid==owner,!uid.isEmpty,!posting else {throw Issue("Hãy đăng nhập lại và kiểm tra tài khoản.")}
         guard Date()<expiry else {throw Issue("Phiên cần làm mới. Mở tab trái tim, nhấn làm mới rồi quay lại ảnh.")}
         let g=generation
@@ -270,19 +272,41 @@ extension Account {
         let url=try await Publish.upload(bytes,uid:uid,token:token)
         guard g==generation else {throw Issue("Phiên đã thay đổi. Ảnh chưa được đăng.")}
         let payload=Publish.payload(url:url,bytes:bytes,caption:caption.trimmingCharacters(in:.whitespacesAndNewlines))
-        let response:Object
+        receipt=PostReceipt(owner:owner,filename:PostReceipt.filename(URL(string:url)!))
+        var response:Object=[:]
+        var problem=""
         do {
             response=try await Network.json("https://api.locketcamera.com/postMomentV2",payload,token:token)
-        } catch {
-            throw Issue("Ảnh đã tải lên nhưng chưa xác nhận được bài đăng. Kiểm tra Locket trước khi gửi lại. "+error.localizedDescription)
-        }
+        } catch { problem=error.localizedDescription }
         guard g==generation else {throw Issue("Phiên đã đổi. Hãy kiểm tra bài trên iPhone.")}
-        let acknowledged=Publish.confirmed(response)
-        if let feed=try? await Network.json("https://api.locketcamera.com/getLatestMomentV2",["data":["excluded_users":[] as [String],"include_group_moments":true] as Object],token:token),
-           let items=try? RemotePhoto.unpack(feed),g==generation {
-            index(items);photos=History.merge(photos,items);last=Date()
-            if items.contains(where:{$0.author==uid && $0.url.absoluteString==url}) {return}
+        if Publish.confirmed(response) {
+            receipt=nil
+            Task {await self.refreshPosts(g)}
+            return
         }
-        if !acknowledged {throw Issue("Chưa xác nhận được bài đăng. Hãy kiểm tra Locket trên iPhone để tránh gửi trùng.")}
+        do {try await checkPost()} catch {
+            if !problem.isEmpty {throw Issue(problem+" Kiểm tra bài trên iPhone trước khi thử lại.")}
+            throw error
+        }
+    }
+    private func refreshPosts(_ g:UUID) async {
+        guard generation==g,let feed=try? await Network.json("https://api.locketcamera.com/getLatestMomentV2",["data":["excluded_users":[] as [String],"include_group_moments":true] as Object],token:token),
+              let items=try? RemotePhoto.unpack(feed),g==generation else{return}
+        index(items);photos=History.merge(photos,items);last=Date()
+    }
+    func checkPost() async throws {
+        guard let receipt,signed,uid==receipt.owner else {throw Issue("Hãy kiểm tra trên iPhone.")}
+        let g=generation
+        let path="https://firestore.googleapis.com/v1/projects/locket-4252a/databases/locket/documents/history/"+uid+"/entries?pageSize=60&orderBy=date%20desc"
+        let match=try await receipt.verify {
+            guard self.generation==g else {throw CancellationError()}
+            if let local=self.photos.prefix(100).first(where:receipt.matches) {return [local]}
+            let result=try await Network.json(path,token:self.token)
+            guard self.generation==g else {throw CancellationError()}
+            return (result["documents"] as? [Object] ?? []).compactMap(History.entry)
+        }
+        guard g==generation,let match else {throw Issue("Chưa thấy ảnh trong lịch sử. Chọn Kiểm tra lại để đọc lịch sử mà không gửi lại ảnh.")}
+        index([match]);photos=History.merge(photos,[match]);last=Date()
+        self.receipt=nil
     }
 }

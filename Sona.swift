@@ -141,19 +141,19 @@ struct Home: View {
         panel.allowedContentTypes = [.image]
         if panel.runModal() == .OK, let url = panel.url {
             guard let image = Store.load(url) else {db.error="Không đọc được ảnh.";return}
-            pending=image;caption="";tab=1
+            account.receipt=nil;pending=image;caption="";tab=1
         }
     }
     func shutter() {
         if let pending {
-            do {try db.add(pending,caption:caption); self.pending=nil;caption="";month=Date();localCalendar=true;tab=0} catch {db.error=error.localizedDescription}
+            do {try db.add(pending,caption:caption); account.receipt=nil;self.pending=nil;caption="";month=Date();localCalendar=true;tab=0} catch {db.error=error.localizedDescription}
         } else if cam.frame == nil {cam.start()}
         else if seconds>0 {countdown?.cancel();seconds=0}
         else {
             countdown = Task { @MainActor in
                 if timer {for i in [3,2,1] {seconds=i;do {try await Task.sleep(for:.seconds(1))} catch{return}}}
                 guard !Task.isCancelled else {return}
-                pending=cam.frame;stop()
+                account.receipt=nil;pending=cam.frame;stop()
             }
         }
     }
@@ -184,7 +184,7 @@ struct Home: View {
                     }
                 }.frame(width:side,height:side).clipShape(RoundedRectangle(cornerRadius:side*0.155)).overlay(RoundedRectangle(cornerRadius:side*0.155).stroke(.white.opacity(0.12))).position(x:g.size.width/2,y:g.size.height/2)
             }
-            if pending != nil {TextField("Thêm chú thích…",text:$caption).textFieldStyle(.plain).pill()}
+            if pending != nil && account.receipt == nil {TextField("Thêm chú thích…",text:$caption).textFieldStyle(.plain).pill()}
             HStack {
                 Button {pick()} label:{Image(systemName:"photo.on.rectangle.angled").font(.title).frame(width:62,height:50)}.help("Chọn ảnh")
                 Spacer()
@@ -193,9 +193,23 @@ struct Home: View {
                         .overlay(Image(systemName:pending == nil ? (seconds>0 ? "xmark":"camera.fill"):"checkmark").font(.title).foregroundStyle(.purple))
                 }.help(pending == nil ? "Mở camera hoặc chụp":"Lưu ảnh")
                 Spacer()
-                Button {stop();pending=nil;caption=""} label:{Image(systemName:"xmark.circle").font(.title).frame(width:62,height:50)}.disabled(pending == nil && cam.frame == nil && cam.status.isEmpty).help("Hủy ảnh và tắt camera")
+                Button {stop();account.receipt=nil;pending=nil;caption=""} label:{Image(systemName:"xmark.circle").font(.title).frame(width:62,height:50)}.disabled(pending == nil && cam.frame == nil && cam.status.isEmpty).help("Hủy ảnh và tắt camera")
             }.padding(.horizontal,24)
-            if pending != nil {
+            if pending != nil && account.receipt != nil {
+                HStack {
+                    Button(sending ? "Đang kiểm tra…" : "Kiểm tra lại") {
+                        sending=true
+                        Task { @MainActor in
+                            defer {sending=false}
+                            do {
+                                try await account.checkPost()
+                                pending=nil;caption="";tab=3;db.error="Đã tìm thấy ảnh trong lịch sử Locket."
+                            } catch {db.error=error.localizedDescription}
+                        }
+                    }.pill(.yellow).foregroundStyle(.black)
+                    Button("Đã thấy trên iPhone"){account.receipt=nil;pending=nil;caption="";tab=3}.pill()
+                }
+            } else if pending != nil {
                 HStack {
                     Button("Lưu trên Mac",action:shutter).pill()
                     Button {
@@ -415,7 +429,7 @@ struct LocketView:View {
                 if account.signed {
                     Button {work=Task{await account.update()}} label:{Image(systemName:"arrow.clockwise").pill()}.disabled(account.busy).help("Đồng bộ ngay")
                     Button("Đăng xuất"){work?.cancel();account.logout();author="";selection=nil;email="";people=false}.pill()
-                } else {Text("Sona 1.5").foregroundStyle(.secondary)}
+                } else {Text("Sona 1.6").foregroundStyle(.secondary)}
             }
             if !account.message.isEmpty {Text(account.message).foregroundStyle(.orange).textSelection(.enabled).fixedSize(horizontal:false,vertical:true)}
             if !account.signed {

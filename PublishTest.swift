@@ -42,6 +42,17 @@ import AppKit
                 precondition(attempts==stage && error.localizedDescription.contains("403") && error.localizedDescription.contains(stage==1 ? "Khởi tạo":"Gửi ảnh") && !error.localizedDescription.contains("private-token"))
             }
         }
+        let receipt=PostReceipt(owner:"test",filename:"item.webp")
+        let own=RemotePhoto(["user":"test","thumbnail_url":"https://cdn.locketcamera.com/files/item.webp?token=changed"])!
+        let other=RemotePhoto(["user":"other","thumbnail_url":"https://cdn.locketcamera.com/files/item.webp"])!
+        precondition(!receipt.matches(other))
+        precondition(PostReceipt.filename(URL(string:"https://firebasestorage.googleapis.com/o/users%2Ftest%2Fitem.webp?alt=media")!)=="item.webp")
+        var reads=0
+        let found=try await receipt.verify(delays:[0,0,0]) {reads+=1;return reads==3 ? [own] : [other]}
+        precondition(found != nil && reads==3)
+        let missing=try await receipt.verify(delays:[0]) {[]}
+        precondition(missing==nil)
+        print("PASS delayed history, URL normalization, author check, missing post")
         print("PASS 403 start/finalize, WebP, upload sequence, recipients, caption, confirmation, rejected redirect")
     }
 }
