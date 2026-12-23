@@ -30,6 +30,7 @@ struct Home: View {
     @State var localCalendar=false
     @State var chatMode=0
     @State var tab = 3
+    @State private var openLatest=false
     @State var pending: CGImage?
     @State var caption = ""
     @State var reviewPost=false
@@ -48,7 +49,7 @@ struct Home: View {
         ZStack {
             LinearGradient(colors:tab == 1 ? [Color(red:0.34,green:0.21,blue:0.44),Color(red:0.19,green:0.055,blue:0.25)] : [Color(red:0.14,green:0.085,blue:0.07),Color(red:0.22,green:0.13,blue:0.15)],startPoint:.topLeading,endPoint:.bottomTrailing).ignoresSafeArea()
             if account.signed && tab == 3 {
-                Gallery(account:account,db:db,tab:$tab)
+                Gallery(account:account,db:db,tab:$tab,openLatest:$openLatest)
             } else {
             VStack(spacing:18) {
                 if tab != 3 { header }
@@ -75,6 +76,13 @@ struct Home: View {
             }
         }.buttonStyle(.plain).font(.system(.body,design:.rounded,weight:.semibold)).foregroundStyle(.white)
         .frame(minWidth:390,minHeight:600)
+        .background {
+            if tab==1 && account.signed && pending==nil && !sending && seconds==0 && !reviewPost {
+                FeedWheel { direction in
+                    if direction>0 {openLatest=true;tab=3}
+                }
+            }
+        }
         .disabled(sending)
         .sheet(isPresented:$reviewPost) {
             if let image=pending {
@@ -102,6 +110,8 @@ struct Home: View {
                 }.padding(24).frame(width:370)
             }
         }
+        .task {await account.restore()}
+        .onChange(of:phase){if phase == .active {Task{await account.resumeSession()}}}
         .task(id:account.signed) {
             while account.signed && !Task.isCancelled {
                 do {try await Task.sleep(for:.seconds(90))} catch{return}
@@ -111,15 +121,15 @@ struct Home: View {
         .onChange(of:tab) { stop() }
         .onReceive(NotificationCenter.default.publisher(for:NSApplication.didResignActiveNotification)) { _ in stop() }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for:NSWorkspace.willSleepNotification)) { _ in
-            stop();account.logout()
+            stop()
         }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for:NSWorkspace.sessionDidResignActiveNotification)) { _ in
-            stop();account.logout()
+            stop()
         }
         .onChange(of:account.signed) {
             if !account.signed {reviewPost=false;chatMode=0;tab=3}
         }
-        .onDisappear { stop();account.logout() }
+        .onDisappear { stop() }
         .sheet(isPresented:Binding(get:{!list.isEmpty},set:{if !$0 {list=[];playing=false}})) { viewer }
         .alert("Sona",isPresented:Binding(get:{!db.error.isEmpty},set:{_ in db.error=""})) {Button("Đóng") {db.error=""}} message:{Text(db.error)}
     }
@@ -375,7 +385,7 @@ struct LocketView:View {
                 if account.signed {
                     Button {work=Task{await account.update()}} label:{Image(systemName:"arrow.clockwise").pill()}.disabled(account.busy).help("Đồng bộ ngay")
                     Button("Đăng xuất"){work?.cancel();account.logout();author="";selection=nil;email="";people=false}.pill()
-                } else {Text("Sona 1.13").foregroundStyle(.secondary)}
+                } else {Text("Sona 1.14").foregroundStyle(.secondary)}
             }
             if !account.message.isEmpty {Text(account.message).foregroundStyle(.orange).textSelection(.enabled).fixedSize(horizontal:false,vertical:true)}
             if !account.signed {
@@ -386,7 +396,7 @@ struct LocketView:View {
                 TextField("Email Locket",text:$email).textFieldStyle(.plain).pill()
                 SecureField("Mật khẩu",text:$password).textFieldStyle(.plain).pill().onSubmit{signIn()}
                 Button(action:signIn){Text(account.busy ? "Đang kết nối…":"Đăng nhập và đồng bộ").frame(maxWidth:.infinity).pill(.yellow).foregroundStyle(.black)}.disabled(account.busy || password.isEmpty || email.isEmpty)
-                Text("Ứng dụng không chính thức. Thông tin đăng nhập được gửi tới Google Firebase. Phiên chỉ giữ trong bộ nhớ tối đa 55 phút. Bạn xác nhận trước khi đăng ảnh. Locket có thể từ chối truy cập.").font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal:false,vertical:true)
+                Text("Ứng dụng không chính thức. Thông tin đăng nhập được gửi tới Google Firebase. Phiên được lưu trong Keychain. Hãy đăng xuất khi dùng máy chung. Bạn xác nhận trước khi đăng ảnh. Locket có thể từ chối truy cập.").font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal:false,vertical:true)
                 Spacer()
             } else {
                 HStack {

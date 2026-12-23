@@ -33,7 +33,7 @@ Kiểm thử bằng swiftc Store.swift Test.swift -o teststore && ./teststore.
 - Tab trái tim thử nghiệm đọc ảnh gần đây và bạn bè của Locket. Không gửi tin nhắn Locket.
 
 ## Sona 1.2
-Chỉ dùng tài khoản của bạn. Kết nối không chính thức, có thể bị từ chối. Email và mật khẩu đi trực tiếp đến Google Firebase Auth. Cấu hình công khai lấy từ Firebase Hosting của dự án locket-4252a. Token chỉ giữ trong RAM, không qua proxy bên thứ ba. Khi đăng xuất, bản sao đã lưu thủ công trong Kỷ niệm Mac vẫn còn. Không nhập mã OTP hoặc token vào ứng dụng.
+Chỉ dùng tài khoản của bạn. Kết nối không chính thức, có thể bị từ chối. Email và mật khẩu đi trực tiếp đến Google Firebase Auth. Cấu hình công khai lấy từ Firebase Hosting của dự án locket-4252a. Mã gia hạn lưu trong Keychain. Đăng xuất khi dùng máy chung. Khi đăng xuất, bản sao đã lưu thủ công trong Kỷ niệm Mac vẫn còn. Không nhập mã OTP hoặc token vào ứng dụng.
 Bảng tin gộp ảnh mới và các trang lịch sử Firestore của tài khoản đến khi hết nextPageToken. Mở tab tim để xem, chọn Mọi người hoặc Ảnh của tôi. Nhấn ảnh cá nhân rồi chọn Ai đã xem để gửi yêu cầu đọc danh sách từ Locket. Chỉ có dữ liệu khi dịch vụ cấp quyền. Video phát trực tuyến. Lịch sử và danh sách người xem chỉ lưu trong phiên. Chưa xác minh bằng tài khoản thật.
 Tham khảo định dạng dữ liệu của itskevinz/locket-mini. Không dùng mã kích hoạt Gold, dịch vụ proxy, hoặc cơ chế giả lập chứng thực thiết bị.
 Kiểm thử ngoại tuyến bằng swiftc Store.swift History.swift Publish.swift Locket.swift CloudTest.swift -o testcloud && ./testcloud.
