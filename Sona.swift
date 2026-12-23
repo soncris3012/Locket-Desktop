@@ -25,7 +25,8 @@ struct Thumb: View {
 struct Home: View {
     @StateObject var db = Store()
     @StateObject var cam = Camera()
-    @State var tab = 1
+    @StateObject var account = Account()
+    @State var tab = 3
     @State var pending: CGImage?
     @State var caption = ""
     @State var month = Date()
@@ -45,14 +46,14 @@ struct Home: View {
         ZStack {
             LinearGradient(colors:tab == 1 ? [Color(red:0.34,green:0.21,blue:0.44),Color(red:0.19,green:0.055,blue:0.25)] : [Color(red:0.14,green:0.085,blue:0.07),Color(red:0.22,green:0.13,blue:0.15)],startPoint:.topLeading,endPoint:.bottomTrailing).ignoresSafeArea()
             VStack(spacing:18) {
-                header
-                if tab == 1 { camera } else if tab == 0 { memories } else { chats }
+                if tab != 3 { header }
+                if tab == 1 { camera } else if tab == 0 { memories } else if tab == 2 { chats } else { LocketView(account:account,db:db) }
                 HStack(spacing:0) {
-                    ForEach(0..<3) { i in
+                    ForEach(0..<4) { i in
                         Button { tab = i } label:{
-                            Image(systemName:["calendar","house.fill","bubble.left.fill"][i]).font(.title2).frame(width:74,height:52)
+                            Image(systemName:["calendar","house.fill","bubble.left.fill","heart.fill"][i]).font(.title2).frame(width:74,height:52)
                                 .foregroundStyle(.white.opacity(tab == i ? 1:0.48)).background(.black.opacity(tab == i ? 0.32:0),in:Capsule())
-                        }.help(["Kỷ niệm","Camera","Trò chuyện"][i])
+                        }.help(["Kỷ niệm","Camera","Messages","Locket"][i])
                     }
                 }.padding(5).background(.white.opacity(0.13),in:Capsule()).overlay(Capsule().stroke(.white.opacity(0.18)))
             }.padding(.horizontal,24).padding(.vertical,20).frame(maxWidth:615)
@@ -68,8 +69,8 @@ struct Home: View {
     var header: some View {
         ZStack {
             if tab == 1 {
-                Button { tab = 2 } label:{Label("\(friends.count) bạn bè",systemImage:"person.2.fill").pill()}
-            } else { Text(tab == 0 ? "Kỷ niệm":"Trò chuyện").font(.title2.bold()) }
+                Button { tab = 2 } label:{Label("\(friends.count) liên hệ Mac",systemImage:"person.2.fill").pill()}
+            } else { Text(tab == 0 ? "Kỷ niệm Mac":"Messages").font(.title2.bold()) }
             HStack {
                 Button { NSWorkspace.shared.open(db.root) } label:{Image(systemName:"folder.fill").pill()}.help("Mở thư mục dữ liệu trên Mac")
                 Spacer()
@@ -282,5 +283,118 @@ struct Editor: View {
     }
     func save(_ delete:Bool) {
         do {try db.save(person,delete:delete);dismiss()} catch {self.error=error.localizedDescription}
+    }
+}
+
+struct CloudCard:View {
+    let photo:RemotePhoto
+    let by:String
+    @ObservedObject var db:Store
+    @State private var image:CGImage?
+    @State private var problem=false
+    @State private var retry=0
+    @State private var saved=false
+    var body:some View {
+        VStack(alignment:.leading,spacing:10) {
+            HStack {
+                Text(by).font(.headline)
+                Spacer()
+                if let time=photo.date {Text(time.formatted(date:.abbreviated,time:.shortened)).foregroundStyle(.secondary)}
+            }
+            ZStack {
+                Color.black.opacity(0.2)
+                if let image {Image(decorative:image,scale:1).resizable().scaledToFit()}
+                else if problem {Button("Tải lại ảnh"){retry+=1}.pill()}
+                else {ProgressView()}
+            }.aspectRatio(1,contentMode:.fit).clipShape(RoundedRectangle(cornerRadius:32))
+            HStack {
+                Text(photo.caption).lineLimit(3)
+                Spacer()
+                if let image {
+                    Button {
+                        do {try db.add(image,caption:photo.caption,date:photo.date ?? Date());saved=true}
+                        catch {db.error=error.localizedDescription}
+                    } label:{Label(saved ? "Đã lưu":"Lưu trên Mac",systemImage:saved ? "checkmark":"arrow.down.circle")}.disabled(saved).foregroundStyle(pink)
+                }
+            }
+        }.padding(.bottom,16).task(id:retry) {
+            guard image==nil else{return}
+            problem=false
+            do {
+                let (data,r)=try await Network.client.data(from:photo.url)
+                guard (r as? HTTPURLResponse)?.statusCode==200,data.count<20000000,
+                      let src=CGImageSourceCreateWithData(data as CFData,nil),
+                      let pic=CGImageSourceCreateThumbnailAtIndex(src,0,[kCGImageSourceCreateThumbnailFromImageAlways:true,kCGImageSourceCreateThumbnailWithTransform:true,kCGImageSourceThumbnailMaxPixelSize:1600] as CFDictionary)
+                else {throw Issue("Ảnh không khả dụng")}
+                image=pic
+            } catch {problem=true}
+        }
+    }
+}
+struct LocketView:View {
+    @ObservedObject var account:Account
+    @ObservedObject var db:Store
+    @State var email=""
+    @State var password=""
+    @State var people=false
+    @State var work:Task<Void,Never>?
+    @Environment(\.scenePhase) var phase
+    func signIn(){
+        guard !email.isEmpty,!password.isEmpty,!account.busy else{return}
+        let secret=password
+        password=""
+        work=Task {await account.login(email.trimmingCharacters(in:.whitespacesAndNewlines),secret)}
+    }
+    var body:some View {
+        VStack(spacing:14) {
+            HStack {
+                Label("Locket",systemImage:"heart.fill").font(.title.bold()).foregroundStyle(.yellow)
+                Spacer()
+                if account.busy {ProgressView().controlSize(.small)}
+                if account.signed {
+                    Button {work=Task{await account.update()}} label:{Image(systemName:"arrow.clockwise").pill()}.disabled(account.busy).help("Đồng bộ ngay")
+                    Button("Đăng xuất"){work?.cancel();account.logout();email="";people=false}.pill()
+                } else {Text("Sona  /  Chỉ đọc").foregroundStyle(.secondary)}
+            }
+            if !account.message.isEmpty {Text(account.message).foregroundStyle(.orange).textSelection(.enabled).fixedSize(horizontal:false,vertical:true)}
+            if !account.signed {
+                Spacer()
+                Image(systemName:"heart.square.fill").font(.system(size:78)).foregroundStyle(.yellow)
+                Text("Kết nối Locket").font(.largeTitle.bold())
+                Text("Dùng email và mật khẩu của tài khoản trên iPhone.").multilineTextAlignment(.center).foregroundStyle(.secondary)
+                TextField("Email Locket",text:$email).textFieldStyle(.plain).pill()
+                SecureField("Mật khẩu",text:$password).textFieldStyle(.plain).pill().onSubmit{signIn()}
+                Button(action:signIn){Text(account.busy ? "Đang kết nối…":"Đăng nhập và đồng bộ").frame(maxWidth:.infinity).pill(.yellow).foregroundStyle(.black)}.disabled(account.busy || password.isEmpty || email.isEmpty)
+                Text("Ứng dụng không chính thức. Thông tin đăng nhập được gửi tới Google Firebase. Phiên chỉ giữ trong bộ nhớ. Locket có thể từ chối truy cập.").font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal:false,vertical:true)
+                Spacer()
+            } else {
+                HStack {
+                    Button("Ảnh mới"){people=false}.pill(people ? .white.opacity(0.06):.purple)
+                    Button("Bạn bè · "+String(account.contacts.count)){people=true}.pill(people ? .purple:.white.opacity(0.06))
+                }
+                if let last=account.last {Text((account.feedOK ? "Cập nhật ":"Dữ liệu cũ · ")+last.formatted()).font(.caption)}
+                ScrollView {
+                    LazyVStack(spacing:14) {
+                        if people {
+                            ForEach(account.contacts,id:\.self) {id in
+                                HStack {
+                                    Image(systemName:"person.crop.circle.fill").foregroundStyle(pink).font(.largeTitle)
+                                    Text(account.names[id] ?? "Bạn Locket · "+String(id.suffix(5)));Spacer()
+                                }.padding(.horizontal)
+                            }
+                        } else {
+                            if account.photos.isEmpty && account.feedOK {Text("Không có ảnh mới trong phản hồi của Locket.")}
+                            ForEach(account.photos){p in CloudCard(photo:p,by:account.names[p.author] ?? "Locket",db:db)}
+                        }
+                    }
+                }
+            }
+            Button("Mở Phản chiếu iPhone"){NSWorkspace.shared.open(URL(fileURLWithPath:"/System/Applications/iPhone Mirroring.app"))}.foregroundStyle(pink)
+        }.task(id:account.signed) {
+            while account.signed && !Task.isCancelled {
+                do {try await Task.sleep(for:.seconds(90))} catch{return}
+                if phase == .active && account.feedOK && account.message.isEmpty {await account.update()}
+            }
+        }.onDisappear {password=""}
     }
 }

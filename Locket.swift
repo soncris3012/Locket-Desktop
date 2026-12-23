@@ -1,0 +1,158 @@
+import SwiftUI
+import ImageIO
+
+typealias Object = [String:Any]
+struct Issue: LocalizedError {
+    let message:String
+    init(_ text:String){ message=text }
+    var errorDescription:String? {message}
+}
+final class NoRedirect: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session:URLSession,task:URLSessionTask,willPerformHTTPRedirection response:HTTPURLResponse,newRequest request:URLRequest,completionHandler:@escaping (URLRequest?)->Void) { completionHandler(nil) }
+}
+enum Network {
+    static let client:URLSession = {
+        let c = URLSessionConfiguration.ephemeral
+        c.httpCookieStorage=nil
+        c.urlCredentialStorage=nil
+        c.urlCache=nil
+        c.timeoutIntervalForResource=25
+        return URLSession(configuration:c,delegate:NoRedirect(),delegateQueue:nil)
+    }()
+    static func json(_ url:String,_ body:Object?=nil,token:String?=nil) async throws -> Object {
+        guard let u=URL(string:url),u.scheme=="https",let host=u.host,
+              ["locket-4252a.firebaseapp.com","identitytoolkit.googleapis.com","securetoken.googleapis.com","firestore.googleapis.com","api.locketcamera.com"].contains(host)
+        else {throw Issue("Địa chỉ dịch vụ không hợp lệ.")}
+        var r=URLRequest(url:u)
+        if let token {
+            guard ["firestore.googleapis.com","api.locketcamera.com"].contains(host) else {throw Issue("Sai máy chủ.")}
+            r.setValue("Bearer "+token,forHTTPHeaderField:"Authorization")
+        }
+        if let body {
+            r.httpMethod="POST"
+            if host=="securetoken.googleapis.com" {
+                var q=URLComponents()
+                q.queryItems=body.map{URLQueryItem(name:$0.key,value:$0.value as? String)}
+                r.httpBody=Data((q.percentEncodedQuery ?? "").replacingOccurrences(of:"+",with:"%2B").utf8)
+                r.setValue("application/x-www-form-urlencoded",forHTTPHeaderField:"Content-Type")
+            } else {
+                r.httpBody=try JSONSerialization.data(withJSONObject:body)
+                r.setValue("application/json",forHTTPHeaderField:"Content-Type")
+            }
+        }
+        let (data,response)=try await client.data(for:r)
+        let status=(response as? HTTPURLResponse)?.statusCode ?? 0
+        let obj=(try? JSONSerialization.jsonObject(with:data)) as? Object
+        guard status==200,let obj,obj["error"]==nil else {
+            let code=(obj?["error"] as? Object)?["message"] as? String ?? ""
+            if ["INVALID_LOGIN_CREDENTIALS","EMAIL_NOT_FOUND","INVALID_PASSWORD","INVALID_EMAIL"].contains(code) {throw Issue("Email hoặc mật khẩu không đúng.")}
+            if status==429 || code.contains("TOO_MANY") {throw Issue("Quá nhiều yêu cầu. Hãy thử lại sau.")}
+            throw Issue("Dịch vụ "+host+" từ chối hoặc không trả dữ liệu hợp lệ (HTTP "+String(status)+").")
+        }
+        return obj
+    }
+}
+struct RemotePhoto:Identifiable {
+    var id:String
+    var url:URL
+    var caption:String
+    var date:Date?
+    var author:String
+    init?(_ m:Object) {
+        guard let raw=(m["thumbnailUrl"] ?? m["thumbnail_url"]) as? String,
+              let u=URL(string:raw),u.scheme=="https",u.user==nil,u.password==nil,u.port==nil || u.port==443,
+              ["cdn.locketcamera.com","firebasestorage.googleapis.com","storage.googleapis.com"].contains(u.host ?? "") else {return nil}
+        url=u
+        id=(m["canonical_uid"] ?? m["id"]) as? String ?? raw
+        caption=m["caption"] as? String ?? ""
+        author=m["user"] as? String ?? (m["user"] as? Object)?["uid"] as? String ?? ""
+        if let t=(m["date"] as? NSNumber)?.doubleValue ?? ((m["date"] as? Object)?["_seconds"] as? NSNumber)?.doubleValue {
+            date=Date(timeIntervalSince1970:t>100000000000 ? t/1000:t)
+        }
+    }
+    static func unpack(_ response:Object) throws -> [RemotePhoto] {
+        let root=response["result"] ?? response
+        let value=(root as? Object)?["data"] ?? root
+        let rows=(value as? Object)?["moments"] ?? (value as? Object)?["data"] ?? value
+        guard let array=rows as? [Object] else {throw Issue("Locket đã đổi định dạng bảng tin.")}
+        var ids=Set<String>()
+        let photos=array.compactMap(RemotePhoto.init).filter{ids.insert($0.id).inserted}
+        if photos.isEmpty && !array.isEmpty {throw Issue("Bảng tin không có ảnh được hỗ trợ.")}
+        return photos
+    }
+}
+@MainActor final class Account:ObservableObject {
+    @Published var signed=false
+    @Published var busy=false
+    @Published var message=""
+    @Published var photos=[RemotePhoto]()
+    @Published var names=[String:String]()
+    @Published var contacts=[String]()
+    @Published var last:Date?
+    @Published var feedOK=false
+    private var key="",uid="",token="",refresh=""
+    private var expiry=Date.distantPast
+    private var generation=UUID()
+    func logout(){
+        generation=UUID()
+        signed=false;busy=false;message="";photos=[];names=[:];contacts=[];last=nil;feedOK=false
+        key="";uid="";token="";refresh="";expiry = .distantPast
+    }
+    func login(_ email:String,_ password:String) async {
+        guard !busy,!signed else{return}
+        let g=generation
+        busy=true;message=""
+        do {
+            let cfg=try await Network.json("https://locket-4252a.firebaseapp.com/__/firebase/init.json")
+            guard cfg["projectId"] as? String=="locket-4252a",let k=cfg["apiKey"] as? String,k.range(of:"^AIza[A-Za-z0-9_-]{35}$",options:.regularExpression) != nil else {throw Issue("Không xác minh được cấu hình Firebase.")}
+            guard generation==g else{return}
+            let auth=try await Network.json("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key="+k,["email":email,"password":password,"returnSecureToken":true])
+            guard generation==g else{return}
+            guard let id=auth["localId"] as? String,id.range(of:"^[A-Za-z0-9_-]+$",options:.regularExpression) != nil,let bearer=auth["idToken"] as? String,let renewal=auth["refreshToken"] as? String else {throw Issue("Cần xác minh thêm trong Locket trên iPhone.")}
+            key=k;uid=id;token=bearer;refresh=renewal;expiry=Date().addingTimeInterval(3200)
+            signed=true;busy=false
+            await update()
+        } catch {if generation==g {message=error.localizedDescription;busy=false}}
+    }
+    func update() async {
+        guard signed,!busy else{return}
+        let g=generation
+        busy=true;message=""
+        defer {if generation==g {busy=false}}
+        if Date()>=expiry {
+            do {
+                let auth=try await Network.json("https://securetoken.googleapis.com/v1/token?key="+key,["grant_type":"refresh_token","refresh_token":refresh])
+                guard g==generation else{return}
+                guard auth["user_id"] as? String==uid,let t=auth["id_token"] as? String,let r=auth["refresh_token"] as? String else {throw Issue("Phiên đã hết hạn.")}
+                token=t;refresh=r;expiry=Date().addingTimeInterval(3200)
+            } catch {if g==generation {logout();message="Phiên hết hạn. Hãy đăng nhập lại."};return}
+        }
+        do {
+            let feed=try await Network.json("https://api.locketcamera.com/getLatestMomentV2",["data":["excluded_users":[] as [String],"include_group_moments":true,"should_count_missed_moments":true] as Object],token:token)
+            guard g==generation else{return}
+            photos=try RemotePhoto.unpack(feed);last=Date();feedOK=true
+        } catch {guard g==generation else{return};feedOK=false;message="Bảng tin · "+error.localizedDescription}
+        guard g==generation,!Task.isCancelled else{return}
+        do {
+            let result=try await Network.json("https://firestore.googleapis.com/v1/projects/locket-4252a/databases/(default)/documents/users/"+uid+"/friends?pageSize=300",token:token)
+            guard g==generation else{return}
+            let docs=result["documents"] as? [Object] ?? []
+            contacts=docs.compactMap { doc in
+                let field=(doc["fields"] as? Object)?["user"] as? Object
+                return field?["stringValue"] as? String ?? (doc["name"] as? String)?.components(separatedBy:"/").last
+            }
+            names[uid]="Bạn"
+            for friend in contacts where names[friend]==nil {
+                guard g==generation,!Task.isCancelled else{return}
+                let profile=try await Network.json("https://api.locketcamera.com/fetchUserV2",["data":["user_uid":friend]],token:token)
+                guard g==generation else{return}
+                let root=profile["result"] as? Object ?? profile
+                let data=root["data"] as? Object ?? root
+                let first=(data["first_name"] ?? data["firstName"]) as? String ?? ""
+                let family=(data["last_name"] ?? data["lastName"]) as? String ?? ""
+                let label=(first+" "+family).trimmingCharacters(in:.whitespaces)
+                names[friend]=label.isEmpty ? (data["username"] as? String ?? "Bạn Locket"):label
+            }
+        } catch {if g==generation {message += (message.isEmpty ? "":"\n")+"Bạn bè · "+error.localizedDescription}}
+    }
+}
