@@ -21,3 +21,6 @@ Danh bạ tải song song với lịch sử. Lịch Locket nhóm theo ngày trê
 
 ## Sona 1.4
 Chụp ảnh, chọn Đăng lên Locket và kiểm tra ảnh vuông trước khi xác nhận gửi cho tất cả bạn bè. Dấu tích chỉ lưu trên Mac. Tải JPEG lên Firebase Storage và gọi postMomentV2 một lần. Nếu phản hồi không rõ, kiểm tra iPhone trước khi thử lại. Tệp đã tải lên có thể còn trong Storage nếu bước đăng bị lỗi. Kiểm thử ngoại tuyến bằng swiftc Store.swift History.swift Publish.swift Locket.swift PublishTest.swift -o testpost && ./testpost
+
+## Sona 1.5
+Yêu cầu Homebrew webp trên Apple Silicon. Dùng bash test.sh để thử ngoại tuyến và bash build.sh để đóng gói. Ảnh đăng là WebP, ảnh lưu trên máy vẫn là JPEG. Phân biệt từ chối tạo phiên tải với từ chối gửi ảnh. Không tự thử lại sau HTTP 403. Không lưu phản hồi thô hoặc token vào nhật ký.

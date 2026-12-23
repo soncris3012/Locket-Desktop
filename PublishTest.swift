@@ -3,6 +3,7 @@ import AppKit
     static func main() async throws {
         let image=CGContext(data:nil,width:1200,height:1100,bitsPerComponent:8,bytesPerRow:0,space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.noneSkipLast.rawValue)!.makeImage()!
         let bytes=try Publish.encode(image)
+        precondition(String(decoding:bytes[8..<12],as:UTF8.self)=="WEBP")
         let pic=NSBitmapImageRep(data:bytes)!
         precondition(pic.pixelsWide==1080 && pic.pixelsHigh==1080)
         var n=0,name=""
@@ -10,6 +11,7 @@ import AppKit
             n+=1
             if n==1 {
                 name=(try JSONSerialization.jsonObject(with:req.httpBody!) as! Object)["name"] as! String
+                precondition(name.hasSuffix(".webp") && req.value(forHTTPHeaderField:"X-Goog-Upload-Header-Content-Type")=="image/webp")
                 return (Data(),HTTPURLResponse(url:req.url!,statusCode:200,httpVersion:nil,headerFields:["X-Goog-Upload-URL":Publish.storage+"?upload_id=offline"])!)
             }
             precondition(req.httpBody==bytes)
@@ -27,6 +29,19 @@ import AppKit
             }
             preconditionFailure()
         } catch {precondition(count==1)}
-        print("PASS JPEG, upload sequence, recipients, caption, confirmation, rejected redirect")
+        for stage in 1...2 {
+            var attempts=0
+            do {
+                _=try await Publish.upload(bytes,uid:"test",token:"dummy") { r in
+                    attempts+=1
+                    let response=HTTPURLResponse(url:r.url!,statusCode:attempts==stage ? 403:200,httpVersion:nil,headerFields:["X-Goog-Upload-URL":Publish.storage+"?upload_id=mock"])!
+                    return (try JSONSerialization.data(withJSONObject:["error":["message":"Permission denied private-token"]]),response)
+                }
+                preconditionFailure()
+            } catch {
+                precondition(attempts==stage && error.localizedDescription.contains("403") && error.localizedDescription.contains(stage==1 ? "Khởi tạo":"Gửi ảnh") && !error.localizedDescription.contains("private-token"))
+            }
+        }
+        print("PASS 403 start/finalize, WebP, upload sequence, recipients, caption, confirmation, rejected redirect")
     }
 }

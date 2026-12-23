@@ -13,15 +13,38 @@ enum Publish {
         let edge=min(image.width,image.height)
         let size=min(1080,edge)
         guard let crop=image.cropping(to:CGRect(x:(image.width-edge)/2,y:(image.height-edge)/2,width:edge,height:edge)),
-              let ctx=CGContext(data:nil,width:size,height:size,bitsPerComponent:8,bytesPerRow:0,space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.noneSkipLast.rawValue)
+              let ctx=CGContext(data:nil,width:size,height:size,bitsPerComponent:8,bytesPerRow:0,space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue)
         else {throw Issue("Không xử lý được ảnh.")}
+        ctx.setFillColor(CGColor(gray:0,alpha:1))
+        ctx.fill(CGRect(x:0,y:0,width:size,height:size))
         ctx.interpolationQuality = .high
         ctx.draw(crop,in:CGRect(x:0,y:0,width:size,height:size))
-        guard let pic=ctx.makeImage(),let jpeg=NSBitmapImageRep(cgImage:pic).representation(using:.jpeg,properties:[.compressionFactor:0.87]) else {throw Issue("Không tạo được JPEG.")}
-        return jpeg
+        guard let pixels=ctx.data else {throw Issue("Không đọc được ảnh.")}
+        var output:UnsafeMutablePointer<UInt8>?
+        let length=WebPEncodeRGBA(pixels.assumingMemoryBound(to:UInt8.self),Int32(size),Int32(size),Int32(ctx.bytesPerRow),90,&output)
+        guard length>0,let output else {throw Issue("Không tạo được WebP.")}
+        defer {WebPFree(output)}
+        return Data(bytes:output,count:length)
+    }
+    static func check(_ response:HTTPURLResponse,_ bytes:Data,stage:String) throws {
+        let status=response.statusCode
+        guard !(200..<300).contains(status) else{return}
+        let parsed=(try? JSONSerialization.jsonObject(with:bytes)) as? Object
+        let info=parsed?["error"] as? Object
+        let reason=(info?["message"] as? String ?? "").lowercased()
+        let detail:String
+        if reason.contains("app check") || reason.contains("appcheck") {
+            detail="Firebase yêu cầu xác minh ứng dụng. Hãy đăng bằng Locket trên iPhone."
+        } else if status==401 || reason.contains("token expired") || reason.contains("token has expired") {
+            detail="Phiên không còn hợp lệ. Hãy đăng nhập lại."
+        } else if status==403 {
+            detail="Firebase từ chối quyền tải ảnh. Ảnh chưa được đăng lên Locket. Bạn có thể lưu trên Mac."
+        } else if status==429 {detail="Quá nhiều yêu cầu. Hãy thử lại sau."}
+        else {detail="Tải ảnh không thành công."}
+        throw Issue("Firebase · "+stage+" (HTTP "+String(status)+"). "+detail)
     }
     static func upload(_ data:Data,uid:String,token:String,transport:Transport=send) async throws -> String {
-        let name="users/"+uid+"/moments/thumbnails/"+UUID().uuidString+".jpg"
+        let name="users/"+uid+"/moments/thumbnails/"+String(UUID().uuidString.replacingOccurrences(of:"-",with:"").prefix(20))+".webp"
         let path=name.addingPercentEncoding(withAllowedCharacters:CharacterSet.alphanumerics.union(CharacterSet(charactersIn:"-._")))!
         var r=URLRequest(url:URL(string:storage+"?name="+path+"&uploadType=resumable")!)
         r.httpMethod="POST"
@@ -29,11 +52,11 @@ enum Publish {
         r.setValue("application/json",forHTTPHeaderField:"Content-Type")
         r.setValue("start",forHTTPHeaderField:"X-Goog-Upload-Command")
         r.setValue("resumable",forHTTPHeaderField:"X-Goog-Upload-Protocol")
-        r.setValue("image/jpeg",forHTTPHeaderField:"X-Goog-Upload-Header-Content-Type")
+        r.setValue("image/webp",forHTTPHeaderField:"X-Goog-Upload-Header-Content-Type")
         r.setValue(String(data.count),forHTTPHeaderField:"X-Goog-Upload-Header-Content-Length")
-        r.httpBody=try JSONSerialization.data(withJSONObject:["contentType":"image/jpeg","name":name])
-        let (_,start)=try await transport(r)
-        guard (200..<300).contains(start.statusCode) else {throw Issue("Firebase từ chối tạo lượt tải ảnh (HTTP "+String(start.statusCode)+").")}
+        r.httpBody=try JSONSerialization.data(withJSONObject:["contentType":"image/webp","name":name])
+        let (reply,start)=try await transport(r)
+        try check(start,reply,stage:"Khởi tạo")
         guard let raw=start.value(forHTTPHeaderField:"X-Goog-Upload-URL"),let u=URL(string:raw),
               u.scheme=="https",u.host=="firebasestorage.googleapis.com",u.user==nil,u.password==nil,
               u.port==nil || u.port==443,u.path=="/v0/b/locket-img/o" else {throw Issue("Địa chỉ tải ảnh không hợp lệ.")}
@@ -42,10 +65,11 @@ enum Publish {
         upload.setValue("Firebase "+token,forHTTPHeaderField:"Authorization")
         upload.setValue("upload, finalize",forHTTPHeaderField:"X-Goog-Upload-Command")
         upload.setValue("0",forHTTPHeaderField:"X-Goog-Upload-Offset")
-        upload.setValue("image/jpeg",forHTTPHeaderField:"Content-Type")
+        upload.setValue("image/webp",forHTTPHeaderField:"Content-Type")
         upload.httpBody=data
         let (bytes,end)=try await transport(upload)
-        guard (200..<300).contains(end.statusCode),let info=try? JSONSerialization.jsonObject(with:bytes) as? Object,
+        try check(end,bytes,stage:"Gửi ảnh")
+        guard let info=try? JSONSerialization.jsonObject(with:bytes) as? Object,
               info["name"] as? String==name,let tokens=info["downloadTokens"] as? String,
               let key=tokens.split(separator:",").first,let escaped=String(key).addingPercentEncoding(withAllowedCharacters:.alphanumerics)
         else {throw Issue("Không xác nhận được ảnh đã tải lên (HTTP "+String(end.statusCode)+").")}
