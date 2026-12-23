@@ -47,6 +47,9 @@ struct Home: View {
     var body: some View {
         ZStack {
             LinearGradient(colors:tab == 1 ? [Color(red:0.34,green:0.21,blue:0.44),Color(red:0.19,green:0.055,blue:0.25)] : [Color(red:0.14,green:0.085,blue:0.07),Color(red:0.22,green:0.13,blue:0.15)],startPoint:.topLeading,endPoint:.bottomTrailing).ignoresSafeArea()
+            if account.signed && tab == 3 {
+                Gallery(account:account,db:db,tab:$tab)
+            } else {
             VStack(spacing:18) {
                 if tab != 3 { header }
                 if account.signed && tab == 0 {
@@ -69,6 +72,7 @@ struct Home: View {
                     }
                 }.padding(5).background(.white.opacity(0.13),in:Capsule()).overlay(Capsule().stroke(.white.opacity(0.18)))
             }.padding(.horizontal,24).padding(.vertical,20).frame(maxWidth:615)
+            }
         }.buttonStyle(.plain).font(.system(.body,design:.rounded,weight:.semibold)).foregroundStyle(.white)
         .frame(minWidth:390,minHeight:600)
         .disabled(sending)
@@ -371,7 +375,7 @@ struct LocketView:View {
                 if account.signed {
                     Button {work=Task{await account.update()}} label:{Image(systemName:"arrow.clockwise").pill()}.disabled(account.busy).help("Đồng bộ ngay")
                     Button("Đăng xuất"){work?.cancel();account.logout();author="";selection=nil;email="";people=false}.pill()
-                } else {Text("Sona 1.12").foregroundStyle(.secondary)}
+                } else {Text("Sona 1.13").foregroundStyle(.secondary)}
             }
             if !account.message.isEmpty {Text(account.message).foregroundStyle(.orange).textSelection(.enabled).fixedSize(horizontal:false,vertical:true)}
             if !account.signed {

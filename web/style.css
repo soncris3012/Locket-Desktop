@@ -95,3 +95,40 @@ body:has(#privacy:not([hidden])) #login{padding-bottom:260px}
 #options button[aria-pressed=true],#options button:hover{color:var(--accent)}
 #contactsStatus{font-size:13px}
 .author{flex-wrap:wrap}.author button{font-size:13px;padding:6px 9px}
+#shell[data-tab=photos]{background:radial-gradient(ellipse at 12% 50%,#4b3019,transparent 70%),linear-gradient(#150e0c,#100f10);background-attachment:fixed;padding:0}
+#shell[data-tab=photos] header,#shell[data-tab=photos] .content>.bar,#shell.single :is(#view,#status,#more,#clips),#shell:not(.single) :is(#sharePost,#backGrid){display:none!important}
+#shell[data-tab=photos] .content{max-width:610px;padding:0 0 110px}
+#shell[data-tab=photos] #view{grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}
+#shell[data-tab=photos] .tile{border:0;border-radius:16%;width:100%;min-width:0}
+#shell[data-tab=photos] #status{position:absolute;left:-9999px}
+#shell[data-tab=photos] #view:empty~#more{margin-top:30px}
+#shell[data-tab=photos] .content:has(#view:empty) #status{position:static;padding:20px}
+#filterBar{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;justify-items:center;margin:0;padding:calc(16px + env(safe-area-inset-top)) 5% 24px;position:sticky;top:0;background:linear-gradient(#140e0deb,transparent)}
+#chooser{top:calc(100% - 14px)}
+#news,#accountMenu,#dock button{width:44px;height:44px;padding:0;display:grid;place-items:center}
+#accountMenu .face{width:100%;height:100%;background:#54394d}
+#authorFilter{padding:9px 18px;font-size:17px;max-width:90%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#dock{display:flex;position:fixed;bottom:max(18px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(90%,450px);justify-content:center;align-items:center;z-index:3}
+#dock>div,#dock>button,#news,.replyBar,#authorFilter{background:#ffffff1c;backdrop-filter:blur(24px);border:1px solid #ffffff22;box-shadow:inset 0 1px 2px #ffffff16,0 5px 22px #0002}
+#dock>div{display:flex;align-items:center;justify-content:space-around;width:60%;max-width:240px;height:60px;border-radius:40px}
+#dock>button{position:absolute;right:0}
+#dock #backGrid{left:0}
+#dock div button{border:none;background:none;color:#ffffff83}
+#dock svg,#news svg{width:23px}
+#dock #inbox svg{fill:currentColor}
+#dock #shutter{width:39px;height:39px;background:white;border:4px solid #41233c;outline:3px solid #e487fe}
+#clips[aria-pressed=true]{color:#f39aff}
+#shell.single .content{padding-bottom:0}
+#focusPost{display:flex;flex-direction:column;align-items:center;min-height:calc(100dvh - 90px - env(safe-area-inset-top));padding-bottom:calc(98px + env(safe-area-inset-bottom))}
+.momentFrame{position:relative;width:min(100%,max(290px,100dvh - 370px));aspect-ratio:1;margin:auto;border-radius:15%;overflow:hidden;background:#151111}
+.momentFrame img,.momentFrame video{width:100%;height:100%;object-fit:cover;display:block;position:absolute;inset:0}
+.momentFrame h3:not(:empty){position:absolute;left:50%;transform:translateX(-50%);bottom:5%;background:#1814145c;backdrop-filter:blur(20px);padding:7px 14px;border-radius:24px;font-size:16px;width:max-content;max-width:90%;overflow-wrap:anywhere;margin:0;pointer-events:none}
+.momentFrame video+h3{bottom:18%}
+#focusPost .author{cursor:pointer;justify-content:center;margin:16px auto auto;padding-bottom:22px;font-size:18px}
+#focusPost .author time{font-size:16px;color:#fffa}
+#focusPost .viewButton,#focusPost .viewerList{width:88%;margin-top:8px}
+.replyBar{display:flex;width:90%;align-items:center;gap:3px;padding:6px 10px;border-radius:40px;margin-top:12px}
+.replyBar input,.replyBar button{background:none;border:none;padding:5px;margin:0}
+.replyBar input{min-width:0;padding-left:10px}
+.replyBar button{font-size:21px}
+.replyBar button:last-child{background:#fff2;width:34px;flex-shrink:0;line-height:24px}

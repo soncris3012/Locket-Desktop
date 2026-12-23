@@ -366,10 +366,18 @@ extension ThreadSummary {
 }
 extension Account {
     func sendChat(_ thread:ThreadSummary,text:String) async throws {
+        guard let receiver=thread.recipient(uid) else{throw Issue("Chỉ gửi được trong hội thoại cá nhân.")}
+        try await sendText(receiver,text:text,threadID:thread.id,moment:nil)
+    }
+    func reply(to photo:RemotePhoto,text:String) async throws {
+        guard !photo.id.contains("://"),!photo.id.isEmpty else{throw Issue("Không có mã ảnh.")}
+        try await sendText(photo.author,text:text,threadID:nil,moment:photo.id)
+    }
+    private func sendText(_ receiver:String,text:String,threadID:String?,moment:String?) async throws {
         let g=generation
         let msg=text.trimmingCharacters(in:.whitespacesAndNewlines)
-        guard signed,Date()<expiry,let receiver=thread.recipient(uid),!msg.isEmpty else {throw Issue("Cần đăng nhập và chọn hội thoại cá nhân.")}
-        let body:Object=["receiver_uid":receiver,"msg":msg,"moment_uid":NSNull(),"from_memory":false,
+        guard signed,Date()<expiry,!receiver.isEmpty,receiver != uid,!msg.isEmpty else {throw Issue("Cần đăng nhập và chọn hội thoại cá nhân.")}
+        let body:Object=["receiver_uid":receiver,"msg":msg,"moment_uid":(moment as Any?) ?? NSNull(),"from_memory":false,
                          "intensity":["value":"0","@type":"type.googleapis.com/google.protobuf.Int64Value"],
                          "client_token":UUID().uuidString]
         let reply=try await Network.json("https://api.locketcamera.com/sendChatMessageV2",["data":body],token:token)
@@ -378,7 +386,7 @@ extension Account {
         let data=root["data"] as? Object ?? root
         let conversation=data["conversation_uid"] as? String
         guard ![reply,root,data].contains(where:{$0["error"] != nil || $0["success"] as? Bool == false || ($0["status"] as? Int ?? 0)>=400}),
-              conversation==thread.id || (conversation==nil && !(data["msg_id"] as? String ?? "").isEmpty)
+              (conversation != nil && (threadID==nil || conversation==threadID)) || (conversation==nil && !(data["msg_id"] as? String ?? "").isEmpty)
         else {throw Issue("Chưa xác nhận được tin nhắn.")}
     }
 }
