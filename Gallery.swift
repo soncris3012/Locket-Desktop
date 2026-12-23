@@ -5,6 +5,24 @@ struct Gallery: View {
     @ObservedObject var account: Account
     @ObservedObject var db: Store
     @Binding var tab: Int
+    @Binding var openLatest:Bool
+    @State private var forward=true
+    func beginFeed(){
+        guard openLatest,let first=items.first else{return}
+        openLatest=false
+        selected=first
+    }
+    func step(_ direction:Int){
+        guard !friends,details==nil,let current=selected else{return}
+        let feed=items
+        guard let i=feed.firstIndex(where:{$0.id==current.id}) else{return}
+        let target=i+direction
+        if target<0 {tab=1;return}
+        guard feed.indices.contains(target) else{return}
+        forward=direction>0
+        picture=nil
+        withAnimation(.easeOut(duration:0.19)){selected=feed[target]}
+    }
     @State private var author = ""
     @State private var clips = false
     @State private var selected: RemotePhoto?
@@ -18,7 +36,7 @@ struct Gallery: View {
         return account.photos.filter{(author.isEmpty || $0.author==author) && (!clips || $0.video != nil)}
     }
     func choose(_ id:String){
-        author=id;selected=nil;limit=120;friends=false;query="";clips=false
+        openLatest=false;author=id;selected=nil;limit=120;friends=false;query="";clips=false
     }
     var top: some View {
         ZStack {
@@ -84,7 +102,7 @@ struct Gallery: View {
             if list.isEmpty {Text(account.busy ? "Đang tải…" : "Chưa có khoảnh khắc").padding()}
             LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:3),count:3),spacing:3){
                 ForEach(list.prefix(limit)){p in
-                    Button {picture=nil;selected=p} label:{HistoryTile(photo:p)}.help(account.names[p.author] ?? "Xem ảnh")
+                    Button {openLatest=false;picture=nil;selected=p} label:{HistoryTile(photo:p)}.help(account.names[p.author] ?? "Xem ảnh")
                 }
             }
             if list.count>limit {Button("Xem thêm"){limit+=120}.pill().onAppear{limit+=120}}
@@ -99,19 +117,24 @@ struct Gallery: View {
             ZStack(alignment:.bottom){
                 grid.opacity(selected==nil ? 1:0).allowsHitTesting(selected==nil).accessibilityHidden(selected != nil)
                 if let p=selected {
-                    GalleryPost(account:account,photo:p,picture:$picture,details:$details).id(p.id).padding(.bottom,88)
+                    GalleryPost(account:account,advance:step,photo:p,picture:$picture,details:$details).id(p.id).padding(.bottom,88)
+                        .transition(.asymmetric(insertion:.move(edge:forward ? .bottom:.top),removal:.opacity))
                 }
                 dock
             }
         }.frame(maxWidth:610,maxHeight:.infinity)
         .frame(maxWidth:.infinity,maxHeight:.infinity)
         .background(LinearGradient(colors:[Color(red:0.09,green:0.055,blue:0.05),Color(red:0.24,green:0.14,blue:0.07),Color(white:0.055)],startPoint:.top,endPoint:.bottom).ignoresSafeArea())
+        .onAppear{beginFeed()}
+        .onChange(of:account.photos.first?.id){beginFeed()}
+        .onDisappear{openLatest=false}
         .sheet(item:$details){p in MomentPanel(account:account,db:db,photo:p)}
     }
 }
 
 struct GalleryPost:View {
     @ObservedObject var account:Account
+    let advance:(Int)->Void
     let photo:RemotePhoto
     @Binding var picture:NSImage?
     @Binding var details:RemotePhoto?
@@ -172,6 +195,8 @@ struct GalleryPost:View {
                     Button(action:submit){Image(systemName:"arrow.up.circle.fill").font(.title2)}.disabled(draft.isEmpty)
                 }.disabled(sending).pill().padding(.horizontal,20)
             }
+        }.background {
+            if draft.isEmpty && !sending { FeedWheel(action:advance) }
         }.task(id:retry){
             guard photo.video != photo.url else{return}
             failed=false
@@ -182,5 +207,49 @@ struct GalleryPost:View {
                 picture=image
             }catch{if !Task.isCancelled{failed=true}}
         }.onDisappear{playback.stop()}
+    }
+}
+
+// Ignore trackpad inertia across a camera / photo transition.
+struct FeedWheel:NSViewRepresentable {
+    let action:(Int)->Void
+    final class Surface:NSView {
+        var action:((Int)->Void)?
+        var monitor:Any?
+        var total:CGFloat=0
+        static var last:TimeInterval=0
+        static var consumed=false
+        override func hitTest(_ point:NSPoint)->NSView? { nil }
+        override func viewDidMoveToWindow(){
+            super.viewDidMoveToWindow()
+            if let monitor {NSEvent.removeMonitor(monitor);self.monitor=nil}
+            guard window != nil else{return}
+            monitor=NSEvent.addLocalMonitorForEvents(matching:.scrollWheel){[weak self] event in
+                guard let self,let window=self.window,event.window===window,window.isKeyWindow,
+                      window.attachedSheet==nil,window.contentView?.bounds.contains(event.locationInWindow)==true,
+                      event.modifierFlags.intersection([.command,.option,.control,.shift]).isEmpty,
+                      abs(event.scrollingDeltaY)>abs(event.scrollingDeltaX) else{return event}
+                guard event.momentumPhase.isEmpty else{return nil}
+                let delta = -event.scrollingDeltaY
+                if event.phase.contains(.began) || event.timestamp-Surface.last>0.22 {
+                    self.total=0;Surface.consumed=false
+                }
+                Surface.last=event.timestamp
+                guard !Surface.consumed else{return nil}
+                if self.total*delta<0 {self.total=0}
+                self.total+=delta
+                if !event.hasPreciseScrollingDeltas || abs(self.total)>=32 {
+                    Surface.consumed=true
+                    self.action?(delta>0 ? 1 : -1)
+                }
+                return nil
+            }
+        }
+    }
+    func makeNSView(context:Context)->Surface{Surface()}
+    func updateNSView(_ view:Surface,context:Context){view.action=action}
+    static func dismantleNSView(_ view:Surface,coordinator:()){
+        if let monitor=view.monitor {NSEvent.removeMonitor(monitor);view.monitor=nil}
+        view.action=nil
     }
 }

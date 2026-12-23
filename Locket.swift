@@ -1,5 +1,33 @@
 import SwiftUI
 import ImageIO
+import Security
+
+private struct LoginTicket:Codable {
+    let uid:String
+    let refresh:String
+    static var query:Object {
+        [kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:"com.soncris3012.sona.firebase",
+         kSecAttrAccount as String:"active"]
+    }
+    static func read()->LoginTicket?{
+        var q=query,result:CFTypeRef?
+        q[kSecReturnData as String]=true
+        guard SecItemCopyMatching(q as CFDictionary,&result)==errSecSuccess,let data=result as? Data else{return nil}
+        return try? JSONDecoder().decode(Self.self,from:data)
+    }
+    func save()->Bool{
+        guard let data=try? JSONEncoder().encode(self) else{return false}
+        let values:Object=[kSecValueData as String:data,kSecAttrAccessible as String:kSecAttrAccessibleWhenUnlockedThisDeviceOnly]
+        let code=SecItemUpdate(Self.query as CFDictionary,values as CFDictionary)
+        if code==errSecItemNotFound {return SecItemAdd(Self.query.merging(values){_,b in b} as CFDictionary,nil)==errSecSuccess}
+        return code==errSecSuccess
+    }
+    static func remove()->Bool{
+        let code=SecItemDelete(query as CFDictionary)
+        return code==errSecSuccess || code==errSecItemNotFound
+    }
+}
+
 
 typealias Object = [String:Any]
 struct Issue: LocalizedError {
@@ -162,15 +190,77 @@ struct RemotePhoto:Identifiable {
         guard g==generation else{throw CancellationError()}
         return try History.viewers(result)
     }
+    private var ticket:LoginTicket?
+    private var renewing=false
+    private func schedule(_ delay:Int){
+        expiryTask?.cancel()
+        let g=generation
+        expiryTask=Task { [weak self] in
+            do{try await Task.sleep(for:.seconds(delay))}catch{return}
+            guard let self,g==self.generation else{return}
+            self.expiryTask=nil
+            await self.resumeSession()
+        }
+    }
+    private func accept(_ t:LoginTicket,_ bearer:String,_ lifetime:String?) {
+        uid=t.uid;token=bearer;ticket=t
+        let seconds=max(1,min(3600,Int(lifetime ?? "") ?? 3600))
+        expiry=Date().addingTimeInterval(Double(seconds))
+        signed=true
+        schedule(max(1,seconds-180))
+    }
+    func restore() async {
+        guard !signed,!busy,ticket==nil,let saved=LoginTicket.read() else{return}
+        ticket=saved
+        await resumeSession()
+    }
+    func resumeSession() async {
+        guard let old=ticket,!renewing,expiry.timeIntervalSinceNow<=181 else{return}
+        let g=generation,restoring = !signed
+        renewing=true
+        if restoring {busy=true}
+        defer {if generation==g {renewing=false;if restoring{busy=false}}}
+        do {
+            let cfg=try await Network.json("https://locket-4252a.firebaseapp.com/__/firebase/init.json")
+            guard generation==g,cfg["projectId"] as? String=="locket-4252a",let k=cfg["apiKey"] as? String,
+                  let url=URL(string:"https://securetoken.googleapis.com/v1/token?key="+k) else{throw Issue("Firebase")}
+            var req=URLRequest(url:url)
+            req.httpMethod="POST"
+            req.setValue("application/x-www-form-urlencoded",forHTTPHeaderField:"Content-Type")
+            var fields=URLComponents()
+            fields.queryItems=[URLQueryItem(name:"grant_type",value:"refresh_token"),URLQueryItem(name:"refresh_token",value:old.refresh)]
+            req.httpBody=fields.percentEncodedQuery?.replacingOccurrences(of:"+",with:"%2B").data(using:.utf8)
+            let (data,r)=try await Network.client.data(for:req)
+            guard generation==g else{return}
+            let result=try JSONSerialization.jsonObject(with:data) as? Object
+            let reason=(result?["error"] as? Object)?["message"] as? String ?? ""
+            if ["INVALID_REFRESH_TOKEN","TOKEN_EXPIRED","USER_DISABLED","USER_NOT_FOUND","INVALID_GRANT"].contains(reason){
+                logout();message="Locket đã kết thúc phiên. Hãy đăng nhập lại.";return
+            }
+            guard (r as? HTTPURLResponse)?.statusCode==200,result?["user_id"] as? String==old.uid,
+                  let id=result?["id_token"] as? String,!id.isEmpty else{throw Issue("Firebase")}
+            let new=LoginTicket(uid:old.uid,refresh:result?["refresh_token"] as? String ?? old.refresh)
+            accept(new,id,result?["expires_in"] as? String)
+            let saved=new.refresh==old.refresh || new.save()
+            if restoring {busy=false;await update()}
+            if g==generation {message=saved ? "" : "Không lưu được phiên mới vào Keychain."}
+        }catch{
+            if generation==g {message="Chưa gia hạn được phiên. Sona sẽ thử lại sau 30 giây.";schedule(30)}
+        }
+    }
     func logout(){
+        let cleared=ticket==nil || LoginTicket.remove()
+        ticket=nil;renewing=false
         receipt=nil;dates=[:];known=[];friendError="";friendsReady=false;loadingFriends=false
         progress="";historyDone=false;historyError="";cursor=nil;pages=[];skipped=0
         generation=UUID()
         signed=false;busy=false;message="";photos=[];avatars=[:];names=[:];contacts=[];last=nil;feedOK=false
         expiryTask?.cancel();expiryTask=nil;uid="";token="";expiry = .distantPast
+        if !cleared {message="Chưa xóa được phiên trong Keychain."}
     }
     func login(_ email:String,_ password:String) async {
         guard !busy,!signed else{return}
+        if ticket != nil {logout()}
         let g=generation
         busy=true;message=""
         do {
@@ -180,17 +270,13 @@ struct RemotePhoto:Identifiable {
             let auth=try await Network.json("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key="+k,["email":email,"password":password,"returnSecureToken":true])
             guard generation==g else{return}
             guard let id=auth["localId"] as? String,id.range(of:"^[A-Za-z0-9_-]+$",options:.regularExpression) != nil,let bearer=auth["idToken"] as? String else {throw Issue("Cần xác minh thêm trong Locket trên iPhone.")}
-            uid=id;token=bearer
-            let seconds=max(1,min(3300,(Int(auth["expiresIn"] as? String ?? "") ?? 3600)-60))
-            expiry=Date().addingTimeInterval(Double(seconds))
-            expiryTask=Task { [weak self] in
-                do {try await Task.sleep(for:.seconds(seconds))} catch {return}
-                guard let self,self.generation==g else{return}
-                self.logout()
-                self.message="Phiên đã hết hạn. Hãy đăng nhập lại."
-            }
-            signed=true;busy=false
+            guard let refresh=auth["refreshToken"] as? String,!refresh.isEmpty else{throw Issue("Thiếu thông tin gia hạn.")}
+            let t=LoginTicket(uid:id,refresh:refresh)
+            let saved=t.save()
+            accept(t,bearer,auth["expiresIn"] as? String)
+            busy=false
             await update()
+            if !saved && generation==g {message="Không lưu được phiên vào Keychain."}
         } catch {if generation==g {message=error.localizedDescription;busy=false}}
     }
     func update() async {
@@ -198,7 +284,7 @@ struct RemotePhoto:Identifiable {
         let g=generation
         busy=true;message=""
         defer {if generation==g {busy=false}}
-        guard Date()<expiry else {logout();message="Phiên đã hết hạn. Hãy đăng nhập lại.";return}
+        if Date()>=expiry {await resumeSession();guard g==generation,Date()<expiry else{return}}
         async let friendsJob:Void=readFriends()
         await readMoments(g)
         await friendsJob

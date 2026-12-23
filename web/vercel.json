@@ -5,7 +5,7 @@
       "headers": [
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; connect-src 'self' https://firebasestorage.googleapis.com https://identitytoolkit.googleapis.com https://firestore.googleapis.com https://api.locketcamera.com; img-src 'self' blob: https://firebasestorage.googleapis.com https://cdn.locketcamera.com https://storage.googleapis.com; media-src blob: https://firebasestorage.googleapis.com https://cdn.locketcamera.com https://storage.googleapis.com; object-src 'none'; worker-src 'none'"
+          "value": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; connect-src 'self' https://firebasestorage.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://api.locketcamera.com; img-src 'self' blob: https://firebasestorage.googleapis.com https://cdn.locketcamera.com https://storage.googleapis.com; media-src blob: https://firebasestorage.googleapis.com https://cdn.locketcamera.com https://storage.googleapis.com; object-src 'none'; worker-src 'none'"
         },
         {
           "key": "Referrer-Policy",
