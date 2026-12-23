@@ -11,3 +11,9 @@ warm.swift
 !flags.sh
 !WebP.h
 !test.sh
+!web/
+!web/**
+!sona.rules
+
+web/.vercel/
+!webtest.mjs

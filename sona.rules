@@ -1,0 +1,9 @@
+
+    match /sona_preferences/{id} {
+      allow get: if request.auth != null && request.auth.uid == id;
+      allow create, update: if request.auth != null && request.auth.uid == id
+        && request.resource.data.keys().hasOnly(['columns','theme'])
+        && request.resource.data.columns in [3, 4, 5]
+        && request.resource.data.theme in ['plum','night'];
+      allow delete: if request.auth != null && request.auth.uid == id;
+    }

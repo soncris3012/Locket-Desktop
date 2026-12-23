@@ -1,29 +1,8 @@
-# Sona
-Ứng dụng macOS 26 cho Apple Silicon. Mã Swift độc lập. Bản tham khảo doi2523/Locket-Desktop v1.1.0 được giữ ở nhánh upstream-v1.1.0 cùng giấy phép MIT. Quá trình build không dùng mã thực thi của Locket Dio.
+# Sona Web
+Production • https://sona-web-soncris3012.vercel.app
 
-Chạy bash build.sh trong thư mục mã nguồn trên Mac có Command Line Tools. Mở Sona.dmg rồi kéo Sona vào Applications. Chữ ký ad hoc chỉ dùng cục bộ.
-Kiểm thử bằng swiftc Store.swift Test.swift -o teststore && ./teststore.
+Nhánh web chứa giao diện trong web/ và bản Mac ở thư mục gốc. Chạy node webtest.mjs. Xem cục bộ bằng python3 -m http.server 8080 --directory web. Triển khai bằng vercel deploy --prod trong web/ cho dự án sona-web-soncris3012.
 
-- Bật camera bằng nút giữa, bấm lại để chụp, thêm chú thích rồi chọn dấu tích. Ảnh nhập được thu nhỏ tối đa 2400 px và lưu lại dạng JPEG theo ngày thêm.
-- Lịch cho xem ảnh từng ngày. Bấm tên tháng để về tháng này. Rewind phát ảnh của năm đang xem.
-- Liên hệ và nháp được nhập thủ công. Messages xử lý việc gửi theo lựa chọn của bạn. Không đọc lịch sử tin nhắn.
-- Dữ liệu lưu trong ~/Library/Application Support/Sona (JPEG và JSON không mã hóa riêng). Nút thư mục mở vị trí đó. Hãy bảo vệ tài khoản Mac và bản sao lưu.
-- Tab trái tim thử nghiệm đọc ảnh gần đây và bạn bè của Locket. Không gửi tin nhắn Locket.
+Web chỉ đọc. Sau khi đăng nhập, ứng dụng mở Tin nhắn. Chọn hội thoại để xem từng trang 80 tin, mới nhất trước. Bấm Tải thêm để xem phần cũ. Kỷ niệm và Bạn bè dùng cùng tài khoản. Không hỗ trợ gửi tin, đăng ảnh, nhóm bên ngoài Firestore hay lưu tin nhắn ngoại tuyến. Dịch vụ Locket không chính thức có thể giới hạn quyền đọc từ trình duyệt.
 
-## Sona 1.2
-Chỉ dùng tài khoản của bạn. Kết nối không chính thức, có thể bị từ chối. Email và mật khẩu đi trực tiếp đến Google Firebase Auth. Cấu hình công khai lấy từ Firebase Hosting của dự án locket-4252a. Token chỉ giữ trong RAM, không qua proxy bên thứ ba. Khi đăng xuất, bản sao đã lưu thủ công trong Kỷ niệm Mac vẫn còn. Không nhập mã OTP hoặc token vào ứng dụng.
-Bảng tin gộp ảnh mới và các trang lịch sử Firestore của tài khoản đến khi hết nextPageToken. Mở tab tim để xem, chọn Mọi người hoặc Ảnh của tôi. Nhấn ảnh cá nhân rồi chọn Ai đã xem để gửi yêu cầu đọc danh sách từ Locket. Chỉ có dữ liệu khi dịch vụ cấp quyền. Video phát trực tuyến. Lịch sử và danh sách người xem chỉ lưu trong phiên. Chưa xác minh bằng tài khoản thật.
-Tham khảo định dạng dữ liệu của itskevinz/locket-mini. Không dùng mã kích hoạt Gold, dịch vụ proxy, hoặc cơ chế giả lập chứng thực thiết bị.
-Kiểm thử ngoại tuyến bằng swiftc Store.swift History.swift Publish.swift Locket.swift CloudTest.swift -o testcloud && ./testcloud.
-
-## Sona 1.3
-Danh bạ tải song song với lịch sử. Lịch Locket nhóm theo ngày trên Mac, chọn một ngày để mở ảnh. Tab bạn bè lọc ảnh theo người và tách riêng danh bạ Messages. Không tải tin nhắn Locket. Đồng bộ định kỳ khi cửa sổ hoạt động. Phiên và mục lục ảnh không lưu xuống đĩa.
-
-## Sona 1.4
-Chụp ảnh, chọn Đăng lên Locket và kiểm tra ảnh vuông trước khi xác nhận gửi cho tất cả bạn bè. Dấu tích chỉ lưu trên Mac. Tải JPEG lên Firebase Storage và gọi postMomentV2 một lần. Nếu phản hồi không rõ, kiểm tra iPhone trước khi thử lại. Tệp đã tải lên có thể còn trong Storage nếu bước đăng bị lỗi. Kiểm thử ngoại tuyến bằng swiftc Store.swift History.swift Publish.swift Locket.swift PublishTest.swift -o testpost && ./testpost
-
-## Sona 1.5
-Yêu cầu Homebrew webp trên Apple Silicon. Dùng bash test.sh để thử ngoại tuyến và bash build.sh để đóng gói. Ảnh đăng là WebP, ảnh lưu trên máy vẫn là JPEG. Phân biệt từ chối tạo phiên tải với từ chối gửi ảnh. Không tự thử lại sau HTTP 403. Không lưu phản hồi thô hoặc token vào nhật ký.
-
-## Sona 1.6
-Khi phản hồi đăng bài chưa rõ, đối chiếu tên tệp và chủ bài với lịch sử gần đây tối đa ba lần. Nút Kiểm tra lại chỉ đọc dữ liệu. Nút Đã thấy trên iPhone đóng ảnh nháp mà không gửi lại. Trạng thái này chỉ được giữ trong phiên.
+Email và mật khẩu được gửi từ trình duyệt tới Firebase Auth. Phiên nằm trong bộ nhớ, làm mới trang sẽ đăng xuất. Ảnh và tin nhắn đọc trực tiếp từ Firestore của Locket. Không lưu nội dung vào dự án SQL. Tuỳ chọn giao diện có thể lưu trên máy hoặc đồng bộ qua tài khoản Firebase email đã tồn tại ở database-f972e. Bộ sưu tập sona_preferences chỉ chứa theme và columns. sona.rules là đoạn bổ sung, không dùng để thay toàn bộ quy tắc dự án. config.js chỉ chứa cấu hình ứng dụng web Firebase công khai. Không đưa tài khoản dịch vụ hay tệp .env lên GitHub.
