@@ -17,3 +17,8 @@ warm.swift
 
 web/.vercel/
 !webtest.mjs
+
+!windows/
+!windows/**
+windows/*.exe
+windows/*.syso
