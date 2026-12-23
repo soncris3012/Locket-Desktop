@@ -415,15 +415,19 @@ function addViewers(area,m){
    if(!list.isConnected)return
    button.textContent='Làm mới người xem'
    list.replaceChildren(el('strong',rows.length?rows.length+' người đã xem':'Chưa có người xem.'))
-   const tasks=rows.map(([uid,time])=>{
+   const tasks=rows.map(({id:uid,last,observed,count})=>{
     const item=el('div',null,'viewer'),name=el('span',label(uid))
-    item.append(face(uid),name,el('time',time?stamp(time):''));list.append(item)
+    const details=el('div',null,'viewDetails')
+    const when=last?'Xem lần cuối · '+stamp(last):observed?'Ghi nhận · '+stamp(observed):'Không có thời gian xem'
+    details.append(name,el('time',when))
+    item.append(face(uid),details,el('b',count?count+' lượt':'Đã xem','viewCount'));list.append(item)
     return async()=>{
      if(!list.isConnected||!session)return
      name.textContent=await profile(uid)
      item.firstChild.replaceWith(face(uid))
     }
    })
+   if(rows.some(r=>!r.count||!r.last))list.append(el('p','“Ghi nhận” là thời điểm Locket cung cấp, có thể là lần xem đầu. “Đã xem” nghĩa là chưa có số lượt riêng.','viewerNote'))
    await Promise.all(Array.from({length:3},async()=>{while(tasks.length)await tasks.shift()()}))
   }catch(e){list.textContent=explain(e)}
   finally{button.disabled=false}

@@ -19,11 +19,20 @@ export function viewers(reply){
  for(const item of list){
   const id=typeof item==='string'?item:item?.uid||item?.user_uid||item?.viewer_uid||item?.user?.uid||item?.user
   if(typeof id!=='string'||!id)continue
-  const raw=item.viewed_at??item.date??item.created_at
-  const n=Number(raw?._seconds??raw?.seconds??raw)||0
-  const t=n<1e11?n*1000:n
-  result.set(id,Math.max(t,result.get(id)||0))
+  const row=result.get(id)??{id,last:0,observed:0,count:null}
+  row.last=Math.max(row.last,asTime(item.last_viewed_at??item.lastViewedAt))
+  row.observed=Math.max(row.observed,asTime(item.viewed_at??item.viewedAt))
+  const total=item.view_count??item.views_count??item.viewCount
+  const n=Number(total?.value??total)
+  if(Number.isSafeInteger(n)&&n>0)row.count=Math.max(row.count||0,n)
+  result.set(id,row)
  }
  if(list.length&&!result.size)throw Error('Không đọc được danh sách người xem.')
- return [...result].sort((a,b)=>b[1]-a[1])
+ return [...result.values()].sort((a,b)=>(b.last||b.observed)-(a.last||a.observed))
+}
+function asTime(raw){
+ const value=raw?._seconds??raw?.seconds??raw
+ const n=Number(value)
+ const t=Number.isFinite(n)?(n<1e11?n*1000:n):typeof value==='string'?Date.parse(value):0
+ return t>0&&Number.isFinite(new Date(t).getTime())?t:0
 }
