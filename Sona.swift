@@ -337,6 +337,9 @@ struct LocketView:View {
     @State var email=""
     @State var password=""
     @State var people=false
+    @State var selection:RemotePhoto?
+    @State var author=""
+    var visible:[RemotePhoto] {author.isEmpty ? account.photos : account.photos.filter{$0.author==author}}
     @State var work:Task<Void,Never>?
     @Environment(\.scenePhase) var phase
     func signIn(){
@@ -353,7 +356,7 @@ struct LocketView:View {
                 if account.busy {ProgressView().controlSize(.small)}
                 if account.signed {
                     Button {work=Task{await account.update()}} label:{Image(systemName:"arrow.clockwise").pill()}.disabled(account.busy).help("Đồng bộ ngay")
-                    Button("Đăng xuất"){work?.cancel();account.logout();email="";people=false}.pill()
+                    Button("Đăng xuất"){work?.cancel();account.logout();author="";selection=nil;email="";people=false}.pill()
                 } else {Text("Sona  /  Chỉ đọc").foregroundStyle(.secondary)}
             }
             if !account.message.isEmpty {Text(account.message).foregroundStyle(.orange).textSelection(.enabled).fixedSize(horizontal:false,vertical:true)}
@@ -369,10 +372,18 @@ struct LocketView:View {
                 Spacer()
             } else {
                 HStack {
-                    Button("Ảnh mới"){people=false}.pill(people ? .white.opacity(0.06):.purple)
-                    Button("Bạn bè · "+String(account.contacts.count)){people=true}.pill(people ? .purple:.white.opacity(0.06))
+                    Menu {
+                        Button("Mọi người"){author="";people=false}
+                        Button("Ảnh của tôi"){author=account.me;people=false}
+                        ForEach(account.contacts,id:\.self){id in
+                            Button(account.names[id] ?? "Bạn …"+String(id.suffix(5))){author=id;people=false}
+                        }
+                    } label:{Text(author.isEmpty ? "Mọi người" : account.names[author] ?? "Đã lọc")}.fixedSize()
+                    Button("Ảnh · "+String(visible.count)){people=false}.pill(people ? .white.opacity(0.06):.purple)
+                    Button("Bạn · "+String(account.contacts.count)){people=true}.pill(people ? .purple:.white.opacity(0.06))
                 }
-                if let last=account.last {Text((account.feedOK ? "Cập nhật ":"Dữ liệu cũ · ")+last.formatted()).font(.caption)}
+                if !account.progress.isEmpty {Text(account.progress).font(.caption)}
+                if !account.historyError.isEmpty {Text(account.historyError).font(.caption).foregroundStyle(.orange)}
                 ScrollView {
                     LazyVStack(spacing:14) {
                         if people {
@@ -384,17 +395,103 @@ struct LocketView:View {
                             }
                         } else {
                             if account.photos.isEmpty && account.feedOK {Text("Không có ảnh mới trong phản hồi của Locket.")}
-                            ForEach(account.photos){p in CloudCard(photo:p,by:account.names[p.author] ?? "Locket",db:db)}
+                            LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:4),count:3),spacing:4) {
+                                ForEach(visible){p in
+                                    Button {selection=p} label:{HistoryTile(photo:p)}.buttonStyle(.plain).help(account.names[p.author] ?? "Xem khoảnh khắc")
+                                }
+                            }
                         }
                     }
                 }
             }
             Button("Mở Phản chiếu iPhone"){NSWorkspace.shared.open(URL(fileURLWithPath:"/System/Applications/iPhone Mirroring.app"))}.foregroundStyle(pink)
-        }.task(id:account.signed) {
+        }.sheet(item:$selection){p in MomentPanel(account:account,db:db,photo:p)}
+        .task(id:account.signed) {
             while account.signed && !Task.isCancelled {
                 do {try await Task.sleep(for:.seconds(90))} catch{return}
-                if phase == .active && account.feedOK && account.message.isEmpty {await account.update()}
+                if phase == .active && (account.feedOK || account.historyDone) && account.historyError.isEmpty {await account.update()}
             }
         }.onDisappear {password=""}
+    }
+}
+
+import AVKit
+struct HistoryTile:View {
+    let photo:RemotePhoto
+    @State var pic:CGImage?
+    @State var failed=false
+    var body:some View {
+        Color.white.opacity(0.07).aspectRatio(1,contentMode:.fit).overlay {
+            GeometryReader { geo in
+                ZStack {
+                    if let pic {Image(decorative:pic,scale:1).resizable().scaledToFill()}
+                    else if failed {Image(systemName:"photo.badge.exclamationmark")}
+                    else if photo.video == nil {ProgressView().controlSize(.small)}
+                }.frame(width:geo.size.width,height:geo.size.height).clipped()
+            }
+        }.overlay(alignment:.topTrailing) {
+            if photo.video != nil {Image(systemName:"play.circle.fill").font(.title2).shadow(radius:4).padding(8)}
+        }.clipShape(RoundedRectangle(cornerRadius:19)).task(id:photo.url) {
+            guard photo.video != photo.url else{return}
+            do {
+                let (data,r)=try await Network.client.data(from:photo.url)
+                try Task.checkCancellation()
+                guard (r as? HTTPURLResponse)?.statusCode==200,data.count<20000000,
+                    let src=CGImageSourceCreateWithData(data as CFData,nil),
+                    let im=CGImageSourceCreateThumbnailAtIndex(src,0,[kCGImageSourceCreateThumbnailFromImageAlways:true,kCGImageSourceCreateThumbnailWithTransform:true,kCGImageSourceThumbnailMaxPixelSize:400] as CFDictionary) else{throw Issue("Ảnh")}
+                pic=im
+            } catch {if !Task.isCancelled {failed=true}}
+        }.onDisappear{pic=nil}
+    }
+}
+struct MomentPanel:View {
+    @ObservedObject var account:Account
+    @ObservedObject var db:Store
+    let photo:RemotePhoto
+    @Environment(\.dismiss) var dismiss
+    @State var viewers:[String]?
+    @State var note=""
+    @State var loading=false
+    @State var player:AVPlayer?
+    var body:some View {
+        VStack {
+            HStack {
+                Text(account.names[photo.author] ?? "Locket").font(.headline)
+                Spacer()
+                Button("Đóng"){dismiss()}.keyboardShortcut(.cancelAction)
+            }
+            ScrollView {
+                if let player {VideoPlayer(player:player).frame(height:345)}
+                else if photo.video != photo.url {CloudCard(photo:photo,by:"",db:db)}
+                if let url=photo.video {
+                    Button(player == nil ? "Phát video":"Dừng video") {
+                        if player != nil {player?.pause();player=nil}
+                        else {player=AVPlayer(url:url);player?.play()}
+                    }.padding(6)
+                }
+                if photo.author==account.me && !account.me.isEmpty {
+                    Divider()
+                    Button {
+                        loading=true;note="";viewers=nil
+                        Task {
+                            defer {loading=false}
+                            do {viewers=try await account.viewers(photo)}
+                            catch {note=error.localizedDescription}
+                        }
+                    } label:{Label(loading ? "Đang tải…":"Ai đã xem?",systemImage:"eye.fill").pill(.yellow.opacity(0.18))}.buttonStyle(.plain).disabled(loading)
+                    if !note.isEmpty {Text(note).foregroundStyle(.orange).fixedSize(horizontal:false,vertical:true)}
+                    if let viewers {
+                        Text("Locket trả về "+String(viewers.count)+" người xem").font(.headline)
+                        ForEach(viewers,id:\.self) {id in
+                            HStack {
+                                Image(systemName:"person.crop.circle.fill").foregroundStyle(pink)
+                                Text(account.names[id] ?? "Tài khoản …"+String(id.suffix(6)))
+                                Spacer()
+                            }.padding(6)
+                        }
+                    }
+                }
+            }
+        }.padding(18).frame(width:380,height:540).onDisappear{player?.pause()}
     }
 }

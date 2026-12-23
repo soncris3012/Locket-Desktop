@@ -58,12 +58,19 @@ struct RemotePhoto:Identifiable {
     var caption:String
     var date:Date?
     var author:String
+    var video:URL?
+    static func media(_ raw:String?)->URL? {
+        guard let raw,let u=URL(string:raw),u.scheme=="https",u.user==nil,u.password==nil,u.port==nil || u.port==443,
+              ["cdn.locketcamera.com","firebasestorage.googleapis.com","storage.googleapis.com"].contains(u.host ?? "") else{return nil}
+        return u
+    }
     init?(_ m:Object) {
-        guard let raw=(m["thumbnailUrl"] ?? m["thumbnail_url"]) as? String,
-              let u=URL(string:raw),u.scheme=="https",u.user==nil,u.password==nil,u.port==nil || u.port==443,
-              ["cdn.locketcamera.com","firebasestorage.googleapis.com","storage.googleapis.com"].contains(u.host ?? "") else {return nil}
+        video=Self.media((m["videoUrl"] ?? m["video_url"] ?? m["video"]) as? String)
+        let thumb=(m["thumbnailUrl"] ?? m["thumbnail_url"] ?? m["image_url"] ?? m["imageUrl"] ?? m["url"]) as? String
+        guard let u=Self.media(thumb) ?? video else{return nil}
+
         url=u
-        id=(m["canonical_uid"] ?? m["id"]) as? String ?? raw
+        id=(m["canonical_uid"] ?? m["moment_uid"] ?? m["id"]) as? String ?? u.absoluteString
         caption=m["caption"] as? String ?? ""
         author=m["user"] as? String ?? (m["user"] as? Object)?["uid"] as? String ?? ""
         if let t=(m["date"] as? NSNumber)?.doubleValue ?? ((m["date"] as? Object)?["_seconds"] as? NSNumber)?.doubleValue {
@@ -93,7 +100,53 @@ struct RemotePhoto:Identifiable {
     private var key="",uid="",token="",refresh=""
     private var expiry=Date.distantPast
     private var generation=UUID()
+    @Published var progress=""
+    @Published var historyDone=false
+    @Published var historyError=""
+    private var cursor:String?
+    private var pages=Set<String>()
+    private var skipped=0
+    var me:String {uid}
+    func readHistory(fetch: (String,String) async throws -> Object = {try await Network.json($0,token:$1)}) async throws {
+        let g=generation
+        let base="https://firestore.googleapis.com/v1/projects/locket-4252a/databases/locket/documents/history/"+uid+"/entries?pageSize=100&orderBy=date%20desc"
+        let initial = !historyDone
+        var next = initial ? cursor:nil
+        historyError=""
+        repeat {
+            try Task.checkCancellation()
+            guard g==generation else{throw CancellationError()}
+            let data=try await fetch(History.page(base,next),token)
+            guard g==generation else{throw CancellationError()}
+            guard data.isEmpty || data["documents"] is [Object] || data["nextPageToken"] is String else{throw Issue("Định dạng lịch sử không hợp lệ.")}
+            let docs=data["documents"] as? [Object] ?? []
+            let entries=docs.compactMap(History.entry)
+            photos=History.merge(photos,entries)
+            if initial {skipped+=docs.count-entries.count}
+            last=Date()
+            if !initial {break}
+            next=data["nextPageToken"] as? String
+            if let n=next,!n.isEmpty {
+                guard pages.insert(n).inserted else{throw Issue("Trang lịch sử bị lặp.")}
+                cursor=n
+                progress="Đang tải · "+String(photos.count)+" mục"
+            } else {
+                cursor=nil;historyDone=true
+                progress="Đã tới cuối lịch sử máy chủ"
+                if skipped>0 {progress+=" · "+String(skipped)+" mục không đọc được"}
+                break
+            }
+        } while true
+    }
+    func viewers(_ photo:RemotePhoto) async throws -> [String] {
+        guard signed,!uid.isEmpty,photo.author==uid,!photo.id.contains("://"),photos.contains(where:{$0.id==photo.id && $0.author==uid}) else {throw Issue("Chỉ xem được bài của chính bạn có mã Locket.")}
+        let g=generation
+        let result=try await Network.json("https://api.locketcamera.com/getMomentViews",["data":["moment_uid":photo.id]],token:token)
+        guard g==generation else{throw CancellationError()}
+        return try History.viewers(result)
+    }
     func logout(){
+        progress="";historyDone=false;historyError="";cursor=nil;pages=[];skipped=0
         generation=UUID()
         signed=false;busy=false;message="";photos=[];names=[:];contacts=[];last=nil;feedOK=false
         key="";uid="";token="";refresh="";expiry = .distantPast
@@ -130,13 +183,27 @@ struct RemotePhoto:Identifiable {
         do {
             let feed=try await Network.json("https://api.locketcamera.com/getLatestMomentV2",["data":["excluded_users":[] as [String],"include_group_moments":true,"should_count_missed_moments":true] as Object],token:token)
             guard g==generation else{return}
-            photos=try RemotePhoto.unpack(feed);last=Date();feedOK=true
+            photos=History.merge(photos,try RemotePhoto.unpack(feed));last=Date();feedOK=true
         } catch {guard g==generation else{return};feedOK=false;message="Bảng tin · "+error.localizedDescription}
         guard g==generation,!Task.isCancelled else{return}
         do {
-            let result=try await Network.json("https://firestore.googleapis.com/v1/projects/locket-4252a/databases/(default)/documents/users/"+uid+"/friends?pageSize=300",token:token)
+            names[uid]="Bạn"
+            try await readHistory()
+        } catch {
             guard g==generation else{return}
-            let docs=result["documents"] as? [Object] ?? []
+            historyError="Lịch sử · "+error.localizedDescription
+            if !historyDone {progress="Tạm dừng · bấm làm mới để thử tiếp"}
+        }
+        guard g==generation,!Task.isCancelled else{return}
+        do {
+            let base="https://firestore.googleapis.com/v1/projects/locket-4252a/databases/(default)/documents/users/"+uid+"/friends?pageSize=300"
+            var docs=[Object](),page:String?,seen=Set<String>()
+            repeat {
+                let result=try await Network.json(History.page(base,page),token:token)
+                guard g==generation else{return}
+                docs += result["documents"] as? [Object] ?? []
+                page=result["nextPageToken"] as? String
+            } while page != nil && page != "" && seen.insert(page!).inserted
             contacts=docs.compactMap { doc in
                 let field=(doc["fields"] as? Object)?["user"] as? Object
                 return field?["stringValue"] as? String ?? (doc["name"] as? String)?.components(separatedBy:"/").last

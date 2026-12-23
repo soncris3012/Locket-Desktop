@@ -8,7 +8,35 @@ import Foundation
  precondition(RemotePhoto(["thumbnailUrl":"https://cdn.locketcamera.com.evil.example/a"])==nil)
  precondition(RemotePhoto(["thumbnailUrl":"http://cdn.locketcamera.com/a"])==nil)
  precondition((try? RemotePhoto.unpack(["error":"denied"]))==nil)
+ let doc:Object=["name":"entries/2","fields":["thumbnail_url":["stringValue":"https://cdn.locketcamera.com/2"],"user":["stringValue":"user"],"date":["timestampValue":"2026-12-22T05:11:33.100Z"]]]
+ let older=History.entry(doc)!
+ precondition(older.id=="2" && older.author=="user" && older.date != nil)
+ precondition(History.merge(items,[older,older]).count==2)
+ precondition(History.page("url","a+/=").hasSuffix("a%2B%2F%3D"))
+ let users=try History.viewers(["result":["data":["moment_views":[["uid":"a"],["viewer_uid":"a"],["user":"b"]]]]])
+ precondition(users==["a","b"])
+ precondition((try? History.viewers(["error":"denied"]))==nil)
+ precondition(RemotePhoto(["videoUrl":"https://cdn.locketcamera.com/video"])?.video != nil)
  let account=Account()
+ var calls=0
+ do {
+     try await account.readHistory { _,_ in
+        calls+=1
+        if calls==2 {throw Issue("offline")}
+        return ["documents":[doc],"nextPageToken":"a+/="]
+     }
+     preconditionFailure()
+ } catch {}
+ precondition(!account.historyDone && account.photos.count==1)
+ try await account.readHistory {url,_ in
+     precondition(url.hasSuffix("a%2B%2F%3D"))
+     var d=doc;d["name"]="entries/3"
+     return ["documents":[doc,d]]
+ }
+ precondition(account.historyDone && account.photos.count==2)
+ try await account.readHistory {_,_ in ["documents":[doc]]}
+ precondition(account.photos.count==2)
+ print("PASS interruption, resume, duplicate pages, refresh")
  account.photos=items;account.signed=true;account.contacts=["a"];account.logout()
  precondition(!account.signed && account.contacts.isEmpty && account.photos.isEmpty)
  print("PASS cloud parser, URL checks, logout")
