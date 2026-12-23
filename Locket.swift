@@ -21,7 +21,7 @@ enum Network {
     }()
     static func json(_ url:String,_ body:Object?=nil,token:String?=nil) async throws -> Object {
         guard let u=URL(string:url),u.scheme=="https",let host=u.host,
-              ["locket-4252a.firebaseapp.com","identitytoolkit.googleapis.com","securetoken.googleapis.com","firestore.googleapis.com","api.locketcamera.com"].contains(host)
+              ["locket-4252a.firebaseapp.com","identitytoolkit.googleapis.com","firestore.googleapis.com","api.locketcamera.com"].contains(host)
         else {throw Issue("Địa chỉ dịch vụ không hợp lệ.")}
         var r=URLRequest(url:u)
         if let token {
@@ -30,15 +30,8 @@ enum Network {
         }
         if let body {
             r.httpMethod="POST"
-            if host=="securetoken.googleapis.com" {
-                var q=URLComponents()
-                q.queryItems=body.map{URLQueryItem(name:$0.key,value:$0.value as? String)}
-                r.httpBody=Data((q.percentEncodedQuery ?? "").replacingOccurrences(of:"+",with:"%2B").utf8)
-                r.setValue("application/x-www-form-urlencoded",forHTTPHeaderField:"Content-Type")
-            } else {
-                r.httpBody=try JSONSerialization.data(withJSONObject:body)
-                r.setValue("application/json",forHTTPHeaderField:"Content-Type")
-            }
+            r.httpBody=try JSONSerialization.data(withJSONObject:body)
+            r.setValue("application/json",forHTTPHeaderField:"Content-Type")
         }
         let (data,response)=try await client.data(for:r)
         let status=(response as? HTTPURLResponse)?.statusCode ?? 0
@@ -99,7 +92,8 @@ struct RemotePhoto:Identifiable {
     @Published var contacts=[String]()
     @Published var last:Date?
     @Published var feedOK=false
-    private var key="",uid="",token="",refresh=""
+    private var uid="",token=""
+    private var expiryTask: Task<Void,Never>?
     private var expiry=Date.distantPast
     private var generation=UUID()
     @Published var progress=""
@@ -172,7 +166,7 @@ struct RemotePhoto:Identifiable {
         progress="";historyDone=false;historyError="";cursor=nil;pages=[];skipped=0
         generation=UUID()
         signed=false;busy=false;message="";photos=[];names=[:];contacts=[];last=nil;feedOK=false
-        key="";uid="";token="";refresh="";expiry = .distantPast
+        expiryTask?.cancel();expiryTask=nil;uid="";token="";expiry = .distantPast
     }
     func login(_ email:String,_ password:String) async {
         guard !busy,!signed else{return}
@@ -184,8 +178,16 @@ struct RemotePhoto:Identifiable {
             guard generation==g else{return}
             let auth=try await Network.json("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key="+k,["email":email,"password":password,"returnSecureToken":true])
             guard generation==g else{return}
-            guard let id=auth["localId"] as? String,id.range(of:"^[A-Za-z0-9_-]+$",options:.regularExpression) != nil,let bearer=auth["idToken"] as? String,let renewal=auth["refreshToken"] as? String else {throw Issue("Cần xác minh thêm trong Locket trên iPhone.")}
-            key=k;uid=id;token=bearer;refresh=renewal;expiry=Date().addingTimeInterval(3200)
+            guard let id=auth["localId"] as? String,id.range(of:"^[A-Za-z0-9_-]+$",options:.regularExpression) != nil,let bearer=auth["idToken"] as? String else {throw Issue("Cần xác minh thêm trong Locket trên iPhone.")}
+            uid=id;token=bearer
+            let seconds=max(1,min(3300,(Int(auth["expiresIn"] as? String ?? "") ?? 3600)-60))
+            expiry=Date().addingTimeInterval(Double(seconds))
+            expiryTask=Task { [weak self] in
+                do {try await Task.sleep(for:.seconds(seconds))} catch {return}
+                guard let self,self.generation==g else{return}
+                self.logout()
+                self.message="Phiên đã hết hạn. Hãy đăng nhập lại."
+            }
             signed=true;busy=false
             await update()
         } catch {if generation==g {message=error.localizedDescription;busy=false}}
@@ -195,14 +197,7 @@ struct RemotePhoto:Identifiable {
         let g=generation
         busy=true;message=""
         defer {if generation==g {busy=false}}
-        if Date()>=expiry {
-            do {
-                let auth=try await Network.json("https://securetoken.googleapis.com/v1/token?key="+key,["grant_type":"refresh_token","refresh_token":refresh])
-                guard g==generation else{return}
-                guard auth["user_id"] as? String==uid,let t=auth["id_token"] as? String,let r=auth["refresh_token"] as? String else {throw Issue("Phiên đã hết hạn.")}
-                token=t;refresh=r;expiry=Date().addingTimeInterval(3200)
-            } catch {if g==generation {logout();message="Phiên hết hạn. Hãy đăng nhập lại."};return}
-        }
+        guard Date()<expiry else {logout();message="Phiên đã hết hạn. Hãy đăng nhập lại.";return}
         async let friendsJob:Void=readFriends()
         await readMoments(g)
         await friendsJob
@@ -264,7 +259,7 @@ extension Account {
     func publish(_ image:CGImage,caption:String,owner:String) async throws {
         guard receipt==nil else {throw Issue("Hãy kiểm tra bài trước khi gửi lại.")}
         guard signed,uid==owner,!uid.isEmpty,!posting else {throw Issue("Hãy đăng nhập lại và kiểm tra tài khoản.")}
-        guard Date()<expiry else {throw Issue("Phiên cần làm mới. Mở tab trái tim, nhấn làm mới rồi quay lại ảnh.")}
+        guard Date()<expiry else {throw Issue("Phiên đã hết hạn. Hãy đăng nhập lại.")}
         let g=generation
         posting=true
         defer {posting=false}
