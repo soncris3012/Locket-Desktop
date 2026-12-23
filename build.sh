@@ -7,7 +7,7 @@ mkdir -p "$a/Contents/MacOS" "$a/Contents/Resources" Icon.iconset
 cp Info.plist "$a/Contents/"
 source flags.sh
 cp "$webp/COPYING" "$a/Contents/Resources/WebP-LICENSE.txt"
-swiftc "${flags[@]}" -module-cache-path "$SWIFT_MODULECACHE_PATH" Store.swift History.swift Publish.swift Locket.swift Playback.swift Sona.swift -o "$a/Contents/MacOS/Sona"
+swiftc "${flags[@]}" -module-cache-path "$SWIFT_MODULECACHE_PATH" Store.swift History.swift Publish.swift Locket.swift Playback.swift Gallery.swift Sona.swift -o "$a/Contents/MacOS/Sona"
 swift -module-cache-path "$SWIFT_MODULECACHE_PATH" Icon.swift
 for s in 16 32 128 256 512; do
 sips -z $s $s Icon.png --out Icon.iconset/icon_${s}x${s}.png >/dev/null
