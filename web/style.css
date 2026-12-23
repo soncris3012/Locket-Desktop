@@ -12,7 +12,7 @@
 #shell button:not(.row,.tile){border-radius:99px}
 #shell header>button,#people,#month{background:#fff1;border:1px solid #fff2}
 #shell header>button{font-size:13px;padding:9px 13px}
-#shell nav{position:fixed;inset:auto 50% max(15px,env(safe-area-inset-bottom));transform:translateX(50%);width:min(310px,92vw);background:#ffffff22;backdrop-filter:blur(28px);border:1px solid #fff3;box-shadow:0 8px 30px #14091744;border-radius:50px;padding:5px;gap:0;z-index:10}
+#shell nav{position:fixed;right:50%;bottom:max(15px,env(safe-area-inset-bottom));transform:translateX(50%);width:min(310px,92vw);background:#ffffff22;backdrop-filter:blur(28px);border:1px solid #fff3;box-shadow:0 8px 30px #14091744;border-radius:50px;padding:5px;gap:0;z-index:10}
 #shell nav button{flex:1;height:52px;display:grid;place-items:center;color:#fff8}
 #shell nav button.active,#people .active{color:white;background:#0005}
 nav svg{width:23px;fill:currentColor;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round}
