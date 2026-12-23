@@ -1,0 +1,186 @@
+import SwiftUI
+import AVKit
+
+struct Gallery: View {
+    @ObservedObject var account: Account
+    @ObservedObject var db: Store
+    @Binding var tab: Int
+    @State private var author = ""
+    @State private var clips = false
+    @State private var selected: RemotePhoto?
+    @State private var details: RemotePhoto?
+    @State private var limit = 120
+    @State private var picture: NSImage?
+    @State private var query = ""
+    @State private var friends = false
+    private var items: [RemotePhoto] {
+        if author.isEmpty && !clips { return account.photos }
+        return account.photos.filter{(author.isEmpty || $0.author==author) && (!clips || $0.video != nil)}
+    }
+    func choose(_ id:String){
+        author=id;selected=nil;limit=120;friends=false;query="";clips=false
+    }
+    var top: some View {
+        ZStack {
+            HStack {
+                Button {Task{await account.update()}} label:{
+                    Image(systemName:"megaphone.fill").frame(width:42,height:42).background(.thinMaterial,in:Circle())
+                }.help("Làm mới bảng tin").disabled(account.busy)
+                Spacer()
+                Menu {
+                    Button("Ảnh của tôi"){choose(account.me)}
+                    Button("Mở thư mục ảnh"){NSWorkspace.shared.open(db.root)}
+                    Button("Đăng xuất"){account.logout()}
+                } label:{
+                    if let avatar=account.avatars[account.me] {HistoryTile(photo:avatar).frame(width:42,height:42).clipShape(Circle())}
+                    else {Image(systemName:"person.crop.circle.fill").font(.system(size:36))}
+                }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            }
+            Button {friends.toggle()} label:{
+                HStack{
+                    Text(author.isEmpty ? "Mọi người" : account.names[author] ?? "Bạn Locket").lineLimit(1)
+                    Image(systemName:"chevron.down").foregroundStyle(.secondary)
+                }.font(.headline).frame(maxWidth:160).pill()
+            }.popover(isPresented:$friends){
+                VStack {
+                    TextField("Tìm bạn bè",text:$query)
+                    Button("Mọi người"){choose("")}
+                    Button("Ảnh của tôi"){choose(account.me)}
+                    ScrollView {FriendRows(account:account,query:query){choose($0)}}
+                }.padding().frame(width:300,height:390)
+            }
+        }.padding(.horizontal,22).padding(.top,24).padding(.bottom,12)
+    }
+    var dock: some View {
+        ZStack {
+            HStack(spacing:0){
+                Button {tab=0} label:{Image(systemName:"calendar").frame(width:64,height:50)}.help("Kỷ niệm")
+                Button {tab=1} label:{Circle().fill(.white).frame(width:30,height:30).padding(5).overlay(Circle().stroke(pink,lineWidth:3)).frame(width:64,height:50)}.help("Camera")
+                Button {tab=2} label:{Image(systemName:"bubble.left.fill").frame(width:64,height:50)}.help("Tin nhắn")
+            }.padding(4).background(.ultraThinMaterial,in:Capsule()).overlay(Capsule().stroke(.white.opacity(0.2)))
+            HStack{
+                if let p=selected {
+                    Button{selected=nil}label:{Image(systemName:"square.grid.2x2").frame(width:44,height:44).background(.thinMaterial,in:Circle())}.keyboardShortcut(.cancelAction)
+                    Spacer()
+                    if let picture,p.video==nil{
+                        ShareLink(item:Image(nsImage:picture),preview:SharePreview("Sona",image:Image(nsImage:picture))){
+                            Image(systemName:"square.and.arrow.up").frame(width:44,height:44).background(.thinMaterial,in:Circle())
+                        }
+                    } else {
+                        Button{details=p}label:{Image(systemName:"ellipsis").frame(width:44,height:44).background(.thinMaterial,in:Circle())}
+                    }
+                } else {
+                    Spacer()
+                    Button{clips.toggle();limit=120}label:{
+                        Image(systemName:"film").foregroundStyle(clips ? pink:.white).frame(width:44,height:44).background(.thinMaterial,in:Circle())
+                    }.help("Lọc video")
+                }
+            }
+        }.font(.title2).padding(.horizontal,22).padding(.bottom,16)
+    }
+    var grid: some View {
+        let list=items
+        return ScrollView {
+            if list.isEmpty {Text(account.busy ? "Đang tải…" : "Chưa có khoảnh khắc").padding()}
+            LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:3),count:3),spacing:3){
+                ForEach(list.prefix(limit)){p in
+                    Button {picture=nil;selected=p} label:{HistoryTile(photo:p)}.help(account.names[p.author] ?? "Xem ảnh")
+                }
+            }
+            if list.count>limit {Button("Xem thêm"){limit+=120}.pill().onAppear{limit+=120}}
+            Color.clear.frame(height:88)
+        }.scrollIndicators(.hidden).id(author+String(clips))
+    }
+    var body: some View {
+        VStack(spacing:0){
+            top
+            if !account.historyError.isEmpty {Text(account.historyError).foregroundStyle(.orange)}
+            if !account.message.isEmpty {Text(account.message).foregroundStyle(.orange)}
+            ZStack(alignment:.bottom){
+                grid.opacity(selected==nil ? 1:0).allowsHitTesting(selected==nil).accessibilityHidden(selected != nil)
+                if let p=selected {
+                    GalleryPost(account:account,photo:p,picture:$picture,details:$details).id(p.id).padding(.bottom,88)
+                }
+                dock
+            }
+        }.frame(maxWidth:610,maxHeight:.infinity)
+        .frame(maxWidth:.infinity,maxHeight:.infinity)
+        .background(LinearGradient(colors:[Color(red:0.09,green:0.055,blue:0.05),Color(red:0.24,green:0.14,blue:0.07),Color(white:0.055)],startPoint:.top,endPoint:.bottom).ignoresSafeArea())
+        .sheet(item:$details){p in MomentPanel(account:account,db:db,photo:p)}
+    }
+}
+
+struct GalleryPost:View {
+    @ObservedObject var account:Account
+    let photo:RemotePhoto
+    @Binding var picture:NSImage?
+    @Binding var details:RemotePhoto?
+    @StateObject private var playback=Playback()
+    @State private var draft=""
+    @State private var info=""
+    @State private var sending=false
+    @State private var failed=false
+    @State private var retry=0
+    func submit(){
+        guard !sending,!draft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else{return}
+        sending=true;info="Đang gửi…"
+        let text=draft
+        Task {
+            defer{sending=false}
+            do{try await account.reply(to:photo,text:text);draft="";info="Đã gửi"}
+            catch{info="Chưa xác nhận. Kiểm tra trên điện thoại trước khi gửi lại."}
+        }
+    }
+    var media:some View {
+        GeometryReader {geo in
+            let side=min(geo.size.width,geo.size.height)
+            ZStack(alignment:.bottom){
+                Color.black.opacity(0.25)
+                if let player=playback.player {MovieSurface(player:player)}
+                else if let picture {Image(nsImage:picture).resizable().scaledToFill().frame(width:side,height:side)}
+                else if failed {Button("Thử lại"){retry+=1}.pill()}
+                else if photo.video==nil {ProgressView()}
+                if let url=photo.video,playback.player==nil {
+                    Button{playback.play(url)}label:{Image(systemName:"play.circle.fill").font(.system(size:52)).shadow(radius:4)}.frame(width:side,height:side)
+                }
+                if !photo.caption.isEmpty && playback.player==nil{
+                    Text(photo.caption).lineLimit(3).multilineTextAlignment(.center).padding(10).background(.thinMaterial,in:Capsule()).padding(18)
+                }
+            }.frame(width:side,height:side).clipShape(RoundedRectangle(cornerRadius:side*0.15))
+            .frame(maxWidth:.infinity,maxHeight:.infinity)
+        }
+    }
+    var body:some View{
+        VStack(spacing:12){
+            media
+            Button {playback.stop();details=photo} label:{
+                HStack {
+                    if let a=account.avatars[photo.author]{HistoryTile(photo:a).frame(width:32,height:32).clipShape(Circle())}
+                    Text(account.names[photo.author] ?? "Bạn Locket").font(.headline)
+                    if let d=photo.date{Text(d,style:.relative).foregroundStyle(.secondary)}
+                    Image(systemName:"ellipsis")
+                }
+            }.help("Chi tiết và lưu ảnh")
+            if !playback.error.isEmpty{Text(playback.error).font(.caption)}
+            if !info.isEmpty{Text(info).font(.caption)}
+            if photo.author==account.me{
+                Button("Ai đã xem?"){playback.stop();details=photo}.pill()
+            }else if !photo.author.isEmpty {
+                HStack{
+                    TextField("Tin nhắn…",text:$draft).textFieldStyle(.plain).onSubmit{submit()}
+                    ForEach(["🥹","💛","😍"],id:\.self){emoji in Button(emoji){draft+=emoji}.font(.title2)}
+                    Button(action:submit){Image(systemName:"arrow.up.circle.fill").font(.title2)}.disabled(draft.isEmpty)
+                }.disabled(sending).pill().padding(.horizontal,20)
+            }
+        }.task(id:retry){
+            guard photo.video != photo.url else{return}
+            failed=false
+            do {
+                let (data,r)=try await Network.client.data(from:photo.url)
+                try Task.checkCancellation()
+                guard (r as? HTTPURLResponse)?.statusCode==200,data.count<20000000,let image=NSImage(data:data) else{throw Issue("Ảnh")}
+                picture=image
+            }catch{if !Task.isCancelled{failed=true}}
+        }.onDisappear{playback.stop()}
+    }
+}

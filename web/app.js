@@ -24,7 +24,7 @@ auth.onsubmit=async e=>{
  e.preventDefault();const b=auth.querySelector('button'),out=auth.querySelector('output');b.disabled=true;out.textContent='Đang xác thực…'
  try{
   session=await sign(auth,locketKey);auth.reset();$('login').hidden=true;$('shell').hidden=false
-  names.set(session.localId,'Bạn');openTab('camera')
+  names.set(session.localId,'Bạn');openTab('photos')
   const ttl=Math.max(1,Math.min(3300,Number(session.expiresIn||3600)-60))*1000
   expires=Date.now()+ttl
   setTimeout(signOut,ttl)
@@ -48,13 +48,13 @@ function face(id){
 }
 
 function profile(id){
- if(!id||names.has(id)||!session)return Promise.resolve(label(id))
+ if(!id||(names.has(id)&&id!==session?.localId)||!session)return Promise.resolve(label(id))
  if(!lookup.has(id))lookup.set(id,request('https://api.locketcamera.com/fetchUserV2',session.idToken,{data:{user_uid:id}}).then(r=>{
   const raw=r.result?.data||r.result||r.data||r,p=raw.user||raw.profile||raw
   const n=[p.first_name||p.firstName,p.last_name||p.lastName].filter(Boolean).join(' ')||p.display_name||p.displayName||p.username
   const pic=media(p.profile_picture_url||p.profilePictureUrl||p.photo_url||p.profile_pic_url)
   if(pic)avatars.set(id,pic)
-  if(n)names.set(id,n)
+  if(n&&session&&id!==session.localId)names.set(id,n)
   return label(id)
  }).catch(()=>{lookup.delete(id);return label(id)}))
  return lookup.get(id)
@@ -69,12 +69,13 @@ function row(ids,preview,date,action){
 }
 function photo(m){
  const src=media(m.thumbnail_url||m.thumbnailUrl||m.image_url||m.imageUrl),video=media(m.video_url||m.videoUrl)
- if(!src&&!video)return
+ if((!src&&!video)||(tab==='photos'&&clipsOnly&&!video))return
  const b=el('button',null,'tile'),img=el(src?'img':'video')
  img.loading='lazy';img.alt='Kỷ niệm';img.src=src||video
  b.append(img,el('span',video?'▶':''))
  b.onclick=()=>{
-  const area=$('preview').querySelector('article'),full=el(video?'video':'img')
+  const inline=tab==='photos'
+  const area=inline?$('focusPost'):$('preview').querySelector('article'),full=el(video?'video':'img')
   if(video){
    full.controls=true;full.playsInline=true
    if(src)full.poster=src
@@ -93,7 +94,7 @@ function photo(m){
   author.append(face(m.user),who,el('time',stamp(m.date)))
   if(m.user){
    const link=el('button','Xem ảnh ›')
-   link.onclick=()=>{$('preview').close();selectAuthor(m.user)}
+   link.onclick=()=>{if(!inline)$('preview').close();selectAuthor(m.user)}
    author.append(link)
   }
   area.replaceChildren(full,el('h3',m.caption||''),author)
@@ -103,7 +104,8 @@ function photo(m){
   })
   if(video)full.after(full.retryControl)
   if(m.user===session.localId)addViewers(area,m)
-  $('preview').showModal()
+  if(inline)showPost(b,m,full,author)
+  else $('preview').showModal()
  }
  view.append(b)
 }
@@ -140,7 +142,7 @@ async function load(more=false){
  const seq=run;busy=true;status.textContent='Đang tải…';$('more').hidden=true
  const user=esc(session.localId)
  try{
- if(tab==='photos'&&authorId){
+ if(tab==='photos'&&(authorId||clipsOnly)){
   const before=view.childElementCount,visited=new Set()
   do{
    visited.add(next)
@@ -148,7 +150,7 @@ async function load(more=false){
    if(seq!==run)return
    for(const d of batch.items){
     const m=moment(d)
-    if(m.user===authorId&&!seen.has(d.id)){photo(m);seen.add(d.id)}
+    if((!authorId||m.user===authorId)&&!seen.has(d.id)){photo(m);seen.add(d.id)}
    }
    next=batch.next
    if(next&&visited.has(next))throw Error('Trang lịch sử bị lặp. Hãy làm mới.')
@@ -175,6 +177,12 @@ async function load(more=false){
  }catch(e){if(seq===run){status.textContent=explain(e);$('more').hidden=!more}}finally{if(seq===run)busy=false}
 }
 function openTab(t,detail=null){
+ leavePost(false)
+ $('dock').hidden=t!=='photos'
+ if(t==='photos'){
+  $('accountMenu').replaceChildren(face(session.localId))
+  profile(session.localId).then(()=>{if(session)$('accountMenu').replaceChildren(face(session.localId))})
+ }
  closeChooser()
  $('filterBar').hidden=t!=='photos'
  if(t==='photos')showAuthor()
@@ -496,6 +504,7 @@ function showAuthor(){
  if(id&&id!==session.localId)profile(id).then(n=>{if(id===authorId)filterButton.textContent=n})
 }
 function selectAuthor(id){
+ clipsOnly=false;$('clips').setAttribute('aria-pressed','false')
  authorId=id
  openTab('photos')
  document.documentElement.scrollTop=0
@@ -559,3 +568,91 @@ filterButton.onclick=()=>{
 search.oninput=drawPeople
 document.addEventListener('click',e=>{if(!$('filterBar').contains(e.target))closeChooser()})
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!chooser.hidden){closeChooser();filterButton.focus()}})
+
+let clipsOnly=false,gridY=0,selectedTile=null
+const focusPost=$('focusPost')
+function leavePost(restore=true){
+ if(!selectedTile)return
+ const video=focusPost.querySelector('video')
+ if(video){video.onerror=null;video.pause();video.removeAttribute('src');video.load()}
+ selectedTile=null
+ focusPost.hidden=true;focusPost.replaceChildren()
+ $('shell').classList.remove('single')
+ if(restore)window.scrollTo(0,gridY)
+}
+function relativeDate(value){
+ const t=value<1e11?value*1000:value
+ if(!Number.isFinite(t))return stamp(value)
+ const minutes=Math.max(0,Math.floor((Date.now()-t)/60000))
+ return minutes<1?'Vừa xong':minutes<60?minutes+'p':minutes<1440?Math.floor(minutes/60)+'g':minutes<10080?Math.floor(minutes/1440)+' ngày':stamp(value)
+}
+function showPost(tile,m,full,author){
+ if(!selectedTile)gridY=window.scrollY
+ selectedTile=tile
+ focusPost.hidden=false;$('shell').classList.add('single')
+ const frame=el('div',null,'momentFrame'),caption=focusPost.querySelector('h3')
+ full.before(frame);frame.append(full,caption)
+ const time=author.querySelector('time')
+ time.title=time.textContent;time.textContent=relativeDate(m.date)
+ const link=author.querySelector('button')
+ if(link){link.hidden=true;author.onclick=()=>link.onclick();author.tabIndex=0;author.onkeydown=e=>{if(e.key==='Enter')link.onclick()}}
+ if(m.user&&m.user!==session.localId)replyBar(m)
+ let start
+ frame.ontouchstart=e=>{start=e.touches[0].clientX}
+ frame.ontouchend=e=>{
+  const delta=e.changedTouches[0].clientX-start
+  if(Math.abs(delta)>65)(delta<0?tile.nextElementSibling:tile.previousElementSibling)?.click()
+ }
+ $('sharePost').onclick=async()=>{
+  try{
+   const r=await fetch(full.src,{credentials:'omit',referrerPolicy:'no-referrer'})
+   if(!r.ok)throw Error()
+   const blob=await r.blob()
+   const ext={'video/mp4':'mp4','image/jpeg':'jpg','image/png':'png','image/webp':'webp','video/quicktime':'mov'}[blob.type.split(';')[0]]
+   if(!ext)throw Error()
+   const file=new File([blob],'Sona.'+ext,{type:blob.type})
+   if(navigator.canShare?.({files:[file]}))await navigator.share({files:[file]})
+   else{const a=el('a');a.href=URL.createObjectURL(file);a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)}
+  }catch(e){if(e.name!=='AbortError')alert('Không tải được tệp để chia sẻ. Hãy dùng menu lưu của trình duyệt.')}
+ }
+ window.scrollTo(0,0)
+}
+function replyBar(m){
+ const form=el('form',null,'replyBar'),field=el('input'),note=el('output'),send=el('button','↑')
+ field.placeholder='Tin nhắn…';field.required=true;field.setAttribute('aria-label','Trả lời ảnh')
+ form.append(field)
+ for(const emoji of ['🥹','💛','😍']){
+  const b=el('button',emoji);b.type='button';b.onclick=()=>{field.value+=emoji;field.focus()};form.append(b)
+ }
+ send.setAttribute('aria-label','Gửi trả lời');form.append(send)
+ form.onsubmit=async e=>{
+  e.preventDefault()
+  if(send.disabled||!field.value.trim())return
+  const body=payload([m.user],session.localId,field.value,crypto.randomUUID().toUpperCase())
+  body.data.moment_uid=m.canonical_uid
+  for(const c of form.elements)c.disabled=true
+  note.textContent='Đang gửi…'
+  try{
+   const r=await request('https://api.locketcamera.com/sendChatMessageV2',session.idToken,body)
+   const d=r.result?.data||r.result||r.data||r
+   if(!(d.conversation_uid||d.msg_id)||!accepted(r,d.conversation_uid))throw Error()
+   field.value='';note.textContent='Đã gửi'
+  }catch{note.textContent='Chưa xác nhận. Kiểm tra trên điện thoại trước khi gửi lại.'}
+  finally{for(const c of form.elements)c.disabled=false}
+ }
+ focusPost.append(note,form)
+}
+$('news').onclick=()=>openTab('photos')
+$('accountMenu').onclick=()=>$('settings').showModal()
+$('logoutMenu').onclick=signOut
+$('backGrid').onclick=()=>leavePost()
+$('memories').onclick=()=>openTab('calendar')
+$('shutter').onclick=()=>openTab('camera')
+$('inbox').onclick=()=>openTab('chat')
+$('clips').onclick=()=>{clipsOnly=!clipsOnly;$('clips').setAttribute('aria-pressed',String(clipsOnly));openTab('photos')}
+document.addEventListener('keydown',e=>{
+ if(!selectedTile||!chooser.hidden||$('settings').open||e.target.closest('input,video'))return
+ if(e.key==='Escape')leavePost()
+ if(e.key==='ArrowRight')selectedTile.nextElementSibling?.click()
+ if(e.key==='ArrowLeft')selectedTile.previousElementSibling?.click()
+})
