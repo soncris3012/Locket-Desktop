@@ -91,6 +91,11 @@ function photo(m){
   full.src=video||src
   const author=el('div',null,'author'),who=el('strong',names.get(m.user)||'Đang tải tên…')
   author.append(face(m.user),who,el('time',stamp(m.date)))
+  if(m.user){
+   const link=el('button','Xem ảnh ›')
+   link.onclick=()=>{$('preview').close();selectAuthor(m.user)}
+   author.append(link)
+  }
   area.replaceChildren(full,el('h3',m.caption||''),author)
   profile(m.user).then(n=>{
    who.textContent=n
@@ -106,7 +111,10 @@ function render(d){
  const me=session.localId
  if(tab==='calendar'){entries.push(moment(d));return}
  if(tab==='photos')return photo(moment(d))
- if(tab==='friends')return row([d.user||d.id],'Bạn Locket',null)
+ if(tab==='friends'){
+  const id=friendID(d)
+  return row([id],'Xem ảnh và video ›',null,()=>selectAuthor(id))
+ }
  if(thread){
   const mine=d.sender===me,wrap=el('div',null,'msg'+(mine?' own':'')),stack=el('div',null,'stack')
   const m=d.moment||d,src=media(m.thumbnail_url||m.thumbnailUrl||d.thumbnail_url)
@@ -132,6 +140,25 @@ async function load(more=false){
  const seq=run;busy=true;status.textContent='Đang tải…';$('more').hidden=true
  const user=esc(session.localId)
  try{
+ if(tab==='photos'&&authorId){
+  const before=view.childElementCount,visited=new Set()
+  do{
+   visited.add(next)
+   const batch=await page('history/'+user+'/entries','date',next,'locket')
+   if(seq!==run)return
+   for(const d of batch.items){
+    const m=moment(d)
+    if(m.user===authorId&&!seen.has(d.id)){photo(m);seen.add(d.id)}
+   }
+   next=batch.next
+   if(next&&visited.has(next))throw Error('Trang lịch sử bị lặp. Hãy làm mới.')
+   status.textContent='Đang tìm ảnh · '+view.childElementCount+' mục'
+  }while(next&&view.childElementCount-before<12&&visited.size<8)
+  const n=view.childElementCount
+  status.textContent=(n?n+' ảnh và video':next?'Chưa thấy ảnh trong các trang đã tải':'Không có ảnh được chia sẻ trong lịch sử')+(next?' · Tải thêm để xem bài cũ hơn':'')
+  $('more').hidden=!next
+  return
+ }
  const result=await (['photos','calendar'].includes(tab)?page('history/'+user+'/entries','date',next,'locket'):tab==='friends'?page('users/'+user+'/friends',null,next):thread?page('conversations/'+esc(thread.id)+'/messages','created_at',next):page('users/'+user+'/conversations','last_updated',next))
  if(seq!==run)return
  const offset=view.scrollHeight-view.scrollTop
@@ -148,6 +175,9 @@ async function load(more=false){
  }catch(e){if(seq===run){status.textContent=explain(e);$('more').hidden=!more}}finally{if(seq===run)busy=false}
 }
 function openTab(t,detail=null){
+ closeChooser()
+ $('filterBar').hidden=t!=='photos'
+ if(t==='photos')showAuthor()
  if(t!=='camera')stopCamera()
  $('studio').hidden=t!=='camera'
  $('refresh').hidden=t==='camera'
@@ -451,3 +481,81 @@ function addViewers(area,m){
   finally{button.disabled=false}
  }
 }
+
+let authorId='',contactsLoaded=false,fetchingFriends=false
+const friendID=d=>d.user?.uid||d.user||d.id
+const contacts=new Set()
+const filterButton=$('authorFilter'),chooser=$('chooser'),search=$('personSearch')
+function closeChooser(){
+ chooser.hidden=true
+ filterButton.setAttribute('aria-expanded','false')
+}
+function showAuthor(){
+ const id=authorId
+ filterButton.textContent=id?(id===session.localId?'Ảnh của tôi':label(id)):'Mọi người'
+ if(id&&id!==session.localId)profile(id).then(n=>{if(id===authorId)filterButton.textContent=n})
+}
+function selectAuthor(id){
+ authorId=id
+ openTab('photos')
+ document.documentElement.scrollTop=0
+}
+const fold=s=>s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replaceAll('đ','d')
+function drawPeople(){
+ const area=$('options'),query=fold(search.value.trim())
+ area.replaceChildren()
+ for(const id of new Set(['',session.localId,...contacts])){
+  const title=!id?'Mọi người':id===session.localId?'Ảnh của tôi':label(id)
+  if(!fold(title).includes(query))continue
+  const b=el('button')
+  b.append(id?face(id):el('b','♥','face'),el('span',title),el('span',id===authorId?'✓':'›'))
+  b.setAttribute('aria-pressed',String(id===authorId))
+  b.onclick=()=>selectAuthor(id)
+  area.append(b)
+ }
+ if(!area.childElementCount)area.append(el('p','Không tìm thấy tên phù hợp.'))
+}
+async function getPeople(){
+ if(fetchingFriends||contactsLoaded)return
+ fetchingFriends=true
+ const out=$('contactsStatus')
+ out.textContent='Đang tải bạn bè…'
+ try{
+  const visited=new Set()
+  let cursor
+  do{
+   visited.add(cursor)
+   const batch=await page('users/'+esc(session.localId)+'/friends',null,cursor)
+   if(!session)return
+   for(const d of batch.items){
+    const id=friendID(d)
+    if(typeof id==='string'&&id&&id!==session.localId)contacts.add(id)
+   }
+   cursor=batch.next
+   if(cursor&&visited.has(cursor))throw Error('Danh sách bạn bè bị lặp.')
+  }while(cursor)
+  drawPeople()
+  const jobs=[...contacts]
+  await Promise.all(Array.from({length:4},async()=>{
+   while(jobs.length&&session){
+    const id=jobs.shift()
+    await profile(id)
+    if(!chooser.hidden)drawPeople()
+   }
+  }))
+  contactsLoaded=[...contacts].every(id=>names.has(id))
+  out.textContent=contactsLoaded?'':'Một số hồ sơ chưa có tên. Mở lại để thử lại.'
+ }catch(e){out.textContent=explain(e)}
+ finally{fetchingFriends=false}
+}
+filterButton.onclick=()=>{
+ if(!chooser.hidden)return closeChooser()
+ search.value=''
+ chooser.hidden=false
+ filterButton.setAttribute('aria-expanded','true')
+ drawPeople()
+ getPeople()
+}
+search.oninput=drawPeople
+document.addEventListener('click',e=>{if(!$('filterBar').contains(e.target))closeChooser()})
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!chooser.hidden){closeChooser();filterButton.focus()}})

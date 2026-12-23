@@ -84,3 +84,14 @@ nav button:first-child svg{fill:none;stroke-width:2}
 .platforms small{font-size:11px;font-weight:500;letter-spacing:0;color:#cdc4d4;margin:2px 0 0}
 .downloads p{font-size:12px;margin:0}
 body:has(#privacy:not([hidden])) #login{padding-bottom:260px}
+#filterBar{position:relative;text-align:center;margin:10px auto;z-index:4}
+#authorFilter{max-width:95%;background:#ffffff17;overflow-wrap:anywhere}
+#authorFilter:after{content:' ⌄';opacity:.65}
+#authorFilter[aria-expanded=true]:after{content:' ⌃'}
+#chooser{position:absolute;top:calc(100% + 8px);left:50%;transform:translateX(-50%);width:min(355px,94vw);background:#302b2bea;backdrop-filter:blur(22px);border-radius:23px;border:1px solid #fff2;box-shadow:0 14px 50px #0006;padding:10px;max-height:56dvh;overflow:auto;overscroll-behavior:contain}
+#personSearch{margin:0 0 6px;padding:10px 14px}
+#shell #options button{display:flex;align-items:center;text-align:left;width:100%;gap:12px;background:none;border:0;border-bottom:1px solid #fff1;border-radius:0;padding:11px 8px}
+#options span:first-of-type{flex:1;overflow-wrap:anywhere}
+#options button[aria-pressed=true],#options button:hover{color:var(--accent)}
+#contactsStatus{font-size:13px}
+.author{flex-wrap:wrap}.author button{font-size:13px;padding:6px 9px}
