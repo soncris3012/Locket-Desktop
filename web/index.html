@@ -1,14 +1,21 @@
 <!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sona · Locket trên web</title><link rel="stylesheet" href="style.css"><script type="module" src="app.js"></script></head>
 <body><main id="login"><section class="hero"><div class="brand"><b>♥</b> Sona</div>
 <div class="art"><div class="post p1"></div><div class="post p2"></div><div class="post p3"></div><span>♥</span></div>
-<div class="intro"><h1>Gần nhau hơn<br>qua từng <em>khung hình.</em></h1><p>Xem lại ảnh và trò chuyện của bạn trên Locket.</p></div></section>
+<div class="intro"><h1>Gần nhau hơn<br>qua từng <em>khung hình.</em></h1><p>Chụp, đăng ảnh và xem trò chuyện của bạn trên Locket.</p></div></section>
 <form id="auth"><small>SONA &nbsp; / &nbsp; WEB</small><h2>Kết nối Locket</h2><p>Dùng tài khoản Locket trên điện thoại của bạn.</p>
 <label>Email<input type="email" name="email" autocomplete="username" placeholder="ban@example.com" required></label>
 <label>Mật khẩu<input name="password" type="password" autocomplete="current-password" placeholder="Nhập mật khẩu" required></label>
 <button class="cta">Đăng nhập &nbsp; →</button><output></output>
-<p class="notice">Sona là ứng dụng độc lập, chỉ đọc. Mật khẩu được gửi trực tiếp đến Google Firebase. Phiên Locket kết thúc khi bạn tải lại hoặc đóng trang.</p></form></main>
-<section id="shell" hidden><header><div class="brand"><b>♥</b> Sona</div><nav><button data-tab="photos">Kỷ niệm</button><button data-tab="chat">Tin nhắn</button><button data-tab="friends">Bạn bè</button></nav><button id="prefs">Cài đặt</button><button id="exit">Đăng xuất</button></header>
-<main class="content"><div class="bar"><h2 id="heading"></h2><button id="refresh">↻ Làm mới</button></div><p id="status" role="status"></p><div id="view"></div><button id="more" hidden>Tải thêm</button></main></section>
+<p class="notice">Sona là ứng dụng độc lập. Mật khẩu được gửi trực tiếp đến Google Firebase. Phiên Locket kết thúc khi bạn tải lại hoặc đóng trang.</p></form></main>
+<section id="shell" hidden><header><div class="brand"><b>♥</b> Sona</div><nav><button data-tab="camera">Chụp ảnh</button><button data-tab="photos">Kỷ niệm</button><button data-tab="chat">Tin nhắn</button><button data-tab="friends">Bạn bè</button></nav><button id="prefs">Cài đặt</button><button id="exit">Đăng xuất</button></header>
+<main class="content"><div class="bar"><h2 id="heading"></h2><button id="refresh">↻ Làm mới</button></div><p id="status" role="status"></p><section id="studio" hidden>
+<div class="frame"><span>♥</span><video muted playsinline hidden></video><canvas hidden></canvas></div>
+<div class="actions"><button id="pick">Chọn ảnh</button><input type="file" id="file" accept="image/*" hidden>
+<button id="start">Bật camera</button><button id="snap" hidden>Chụp</button><button id="flip" hidden>Đổi camera</button><button id="reset" hidden>Chụp lại</button></div>
+<div id="draft" hidden><input id="caption" maxlength="120" placeholder="Thêm chú thích…" aria-label="Chú thích">
+<button id="send">Đăng cho tất cả bạn bè</button></div>
+<p id="feedback" role="status"></p><button id="check" hidden>Kiểm tra lại</button><button id="done" hidden>Bỏ bản xem trước</button>
+</section><div id="view"></div><button id="more" hidden>Tải thêm</button></main></section>
 <dialog id="settings"><button class="close" aria-label="Đóng">×</button><h2>Giao diện</h2><label>Màu nền<select id="theme"><option value="plum">Tím mận</option><option value="night">Đêm</option></select></label><label>Ảnh mỗi hàng<select id="columns"><option>3</option><option>4</option><option>5</option></select></label><button id="apply">Áp dụng trên máy này</button>
 <details><summary>Đồng bộ giao diện qua Firebase</summary>
 <form id="cloud"><p>Dùng tài khoản Firebase của dự án database-f972e. Chỉ lưu màu nền và số cột. Đây là tài khoản riêng với Locket.</p>

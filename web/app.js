@@ -101,12 +101,17 @@ async function load(more=false){
  }catch(e){if(seq===run){status.textContent=explain(e);$('more').hidden=!more}}finally{if(seq===run)busy=false}
 }
 function openTab(t,detail=null){
+ if(t!=='camera')stopCamera()
+ $('studio').hidden=t!=='camera'
+ $('refresh').hidden=t==='camera'
+ $('more').hidden=true
+ status.textContent=''
  tab=t;thread=detail;next=null;seen.clear();run++;busy=false;view.replaceChildren()
  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab))
- $('heading').textContent=thread?thread.ids.map(label).join(', ')||'Trò chuyện':{photos:'Kỷ niệm',chat:'Tin nhắn',friends:'Bạn bè'}[tab]
+ $('heading').textContent=thread?thread.ids.map(label).join(', ')||'Trò chuyện':{camera:'Chụp ảnh',photos:'Kỷ niệm',chat:'Tin nhắn',friends:'Bạn bè'}[tab]
  $('refresh').textContent=thread?'← Hội thoại':'↻ Làm mới'
  view.className=tab==='photos'?'grid c'+prefs.columns:''
- load()
+ if(t!=='camera')load()
 }
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>openTab(b.dataset.tab))
 $('exit').onclick=()=>location.reload()
@@ -133,4 +138,121 @@ $('cloud').onsubmit=async e=>{
  const d=await request(url,u.idToken,save?{fields:{theme:{stringValue:p.theme},columns:{integerValue:String(p.columns)}}}:null,save?'PATCH':'GET')
  apply(decode(d));out.textContent=save?'Đã lưu trên Firebase.':'Đã áp dụng cài đặt.'
  }catch(err){out.textContent=explain(err)}
+}
+
+import {upload,publish,matches} from './publish.js'
+const video=document.querySelector('#studio video'),canvas=document.querySelector('#studio canvas')
+const feedback=$('feedback'),ctx=canvas.getContext('2d')
+let generation=0,facing='user',pending=null,sending=false
+function stopCamera(){
+ generation++
+ video.srcObject?.getTracks().forEach(t=>t.stop())
+ video.srcObject=null
+ video.hidden=$('snap').hidden=$('flip').hidden=true
+ $('start').hidden=!canvas.hidden
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopCamera()})
+window.addEventListener('pagehide',stopCamera)
+async function startCamera(){
+ stopCamera()
+ const seq=generation
+ feedback.textContent='Đang mở camera…'
+ try{
+  const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:facing},width:{ideal:1440},height:{ideal:1080}}})
+  if(seq!==generation){stream.getTracks().forEach(t=>t.stop());return}
+  video.srcObject=stream
+  video.classList.toggle('mirror',(stream.getVideoTracks()[0].getSettings().facingMode||facing)==='user')
+  video.hidden=false
+  await video.play()
+  if(seq!==generation)return
+  $('snap').hidden=$('flip').hidden=false
+  $('start').hidden=true
+  feedback.textContent=''
+ }catch{
+  if(seq!==generation)return
+  stopCamera()
+  feedback.textContent='Không mở được camera. Hãy cấp quyền camera trong Safari hoặc Chrome, hoặc bấm Chọn ảnh.'
+ }
+}
+$('start').onclick=startCamera
+$('flip').onclick=()=>{facing=facing==='user'?'environment':'user';startCamera()}
+function crop(source,w,h,mirror){
+ const side=Math.min(w,h)
+ if(!side)return
+ const size=Math.min(side,1080)
+ canvas.width=canvas.height=size
+ if(mirror){ctx.translate(size,0);ctx.scale(-1,1)}
+ ctx.drawImage(source,(w-side)/2,(h-side)/2,side,side,0,0,size,size)
+ canvas.hidden=$('draft').hidden=$('reset').hidden=false
+ stopCamera()
+ feedback.textContent=''
+}
+$('snap').onclick=()=>crop(video,video.videoWidth,video.videoHeight,video.classList.contains('mirror'))
+$('pick').onclick=()=>$('file').click()
+$('file').onchange=async e=>{
+ const file=e.target.files[0]
+ if(!file)return
+ e.target.value=''
+ stopCamera()
+ const seq=generation,img=new Image()
+ img.src=URL.createObjectURL(file)
+ try{
+  await img.decode()
+  if(seq===generation)crop(img,img.naturalWidth,img.naturalHeight,false)
+ }catch{feedback.textContent='Không đọc được ảnh. Hãy chọn JPEG, PNG hoặc WebP.'}
+ finally{URL.revokeObjectURL(img.src)}
+}
+function clearDraft(){
+ pending=null
+ canvas.hidden=$('draft').hidden=$('reset').hidden=$('check').hidden=$('done').hidden=true
+ canvas.width=1
+ $('caption').value=''
+ $('start').hidden=false
+ feedback.textContent=''
+}
+$('reset').onclick=()=>{clearDraft();startCamera()}
+async function webp(){
+ const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',.9))
+ if(blob?.type==='image/webp')return blob
+ const [{default:init},{defaultOptions}]=await Promise.all([import('./codec/webp_enc.js'),import('./codec/meta.js')])
+ const encoder=await init(),size=canvas.width
+ const bytes=encoder.encode(ctx.getImageData(0,0,size,size).data,size,size,{...defaultOptions,quality:90})
+ if(!bytes?.length)throw Error('Không chuyển được ảnh sang WebP.')
+ return new Blob([bytes],{type:'image/webp'})
+}
+function lock(value){
+ sending=value
+ for(const id of ['pick','reset','caption','send','check','done'])$(id).disabled=value||!!pending&&!['check','done'].includes(id)
+}
+function complete(){
+ clearDraft()
+ lock(false)
+ feedback.textContent='Đã đăng lên Locket.'
+}
+$('done').onclick=()=>{clearDraft();lock(false)}
+async function verify(){
+ feedback.textContent='Đang kiểm tra Kỷ niệm…'
+ for(const delay of [0,1200,3000]){
+  await new Promise(resolve=>setTimeout(resolve,delay))
+  try{
+   const recent=await page('history/'+esc(session.localId)+'/entries','date',null,'locket')
+   if(matches(recent.items,pending,session.localId))return complete()
+  }catch{break}
+ }
+ feedback.textContent='Chưa xác nhận được bài đăng. Kiểm tra Locket trên điện thoại để tránh gửi trùng.'
+ $('check').hidden=$('done').hidden=false
+}
+$('check').onclick=async()=>{lock(true);try{await verify()}finally{lock(false)}}
+$('send').onclick=async()=>{
+ if(sending||pending||canvas.hidden||!confirm('Đăng ảnh này cho tất cả bạn bè trên Locket?'))return
+ generation++
+ lock(true)
+ try{
+  feedback.textContent='Đang tải ảnh lên Firebase…'
+  pending=await upload(await webp(),session)
+  feedback.textContent='Đang đăng lên Locket…'
+  if(await publish(pending,$('caption').value.trim(),session.idToken).catch(()=>false))complete()
+  else await verify()
+ }catch(e){feedback.textContent=explain(e)}
+ finally{lock(false)}
 }

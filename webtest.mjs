@@ -8,3 +8,34 @@ assert.equal(item.latest_message.created_at,Date.parse('2026-12-23T04:15:11.000Z
 assert.equal(media('https://cdn.locketcamera.com/a'),'https://cdn.locketcamera.com/a')
 assert.equal(media('https://invalid.example/a'),undefined)
 console.log('PASS web thread, fields, media')
+import init from './web/codec/webp_enc.js'
+import {defaultOptions} from './web/codec/meta.js'
+import {readFileSync} from 'node:fs'
+import {matches,publish,upload} from './web/publish.js'
+const codec=await init({wasmBinary:readFileSync(new URL('./web/codec/webp_enc.wasm',import.meta.url))})
+const bytes=codec.encode(new Uint8ClampedArray(16*16*4),16,16,defaultOptions)
+assert.equal(Buffer.from(bytes).toString('ascii',8,12),'WEBP')
+const blob=new Blob([bytes],{type:'image/webp'})
+const session={localId:'test',idToken:'example'}
+globalThis.fetch=async(url,opts)=>{
+ const name=new URL(url).searchParams.get('name')
+ assert.match(name,/^users\/test\/moments\/thumbnails\/\w{20}\.webp$/)
+ assert.equal(opts.headers.Authorization,'Firebase example')
+ assert.ok(Buffer.from(await opts.body.arrayBuffer()).includes(Buffer.from(bytes)))
+ return Response.json({name,md5Hash:Buffer.alloc(16).toString('base64'),downloadTokens:'demo'})
+}
+const image=await upload(blob,session)
+assert.ok(matches([{moment:{thumbnail_url:image.thumbnail_url,user:'test'}}],image,'test'))
+assert.ok(!matches([{thumbnail_url:image.thumbnail_url,user:'other'}],image,'test'))
+globalThis.fetch=async(url,opts)=>{
+ const {data}=JSON.parse(opts.body)
+ assert.equal(data.overlays[0].data.text,'Ảnh thử')
+ assert.deepEqual(data.recipients,[])
+ assert.equal(opts.headers.Authorization,'Bearer example')
+ return Response.json({result:{status:200}})
+}
+assert.ok(await publish(image,'Ảnh thử','example'))
+globalThis.fetch=async()=>new Response('',{status:403})
+assert.equal(await publish(image,'','example'),false)
+await assert.rejects(upload(blob,session),/403/)
+console.log('PASS WebP, mock upload, post, history and 403')
