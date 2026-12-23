@@ -1,4 +1,4 @@
-<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sona · Locket trên web</title><link rel="stylesheet" href="style.css"><script type="module" src="app.js"></script></head>
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sona · Locket trên web</title><link rel="stylesheet" href="style.css"><script type="module" src="app.js"></script><script type="module" src="visit.js"></script></head>
 <body><main id="login"><section class="hero"><div class="brand"><b>♥</b> Sona</div>
 <div class="art"><div class="post p1"></div><div class="post p2"></div><div class="post p3"></div><span>♥</span></div>
 <div class="intro"><h1>Gần nhau hơn<br>qua từng <em>khung hình.</em></h1><p>Chụp, đăng ảnh và xem trò chuyện của bạn trên Locket.</p></div></section>
@@ -23,8 +23,8 @@
 <button type="button">🔥</button><button type="button">💛</button><button type="button">😍</button>
 <button id="submitChat" aria-label="Gửi tin nhắn" disabled>↑</button></div></form><button id="more" hidden>Tải thêm</button></main></section>
 <dialog id="settings"><button class="close" aria-label="Đóng">×</button><h2>Giao diện</h2><label>Màu nền<select id="theme"><option value="plum">Tím mận</option><option value="night">Đêm</option></select></label><label>Ảnh mỗi hàng<select id="columns"><option>3</option><option>4</option><option>5</option></select></label><button id="apply">Áp dụng trên máy này</button>
-<details><summary>Đồng bộ giao diện qua Firebase</summary>
+<button id="tracking"></button><details><summary>Đồng bộ giao diện qua Firebase</summary>
 <form id="cloud"><p>Dùng tài khoản Firebase của dự án database-f972e. Chỉ lưu màu nền và số cột. Đây là tài khoản riêng với Locket.</p>
 <input type="email" name="email" placeholder="Email Firebase" required autocomplete="off"><input name="password" type="password" placeholder="Mật khẩu Firebase" autocomplete="off" required>
 <button value="load">Đọc cài đặt</button><button value="save">Lưu cài đặt</button><output></output></form></details></dialog>
-<dialog id="preview"><button class="close" aria-label="Đóng">×</button><article></article></dialog></body></html>
+<dialog id="preview"><button class="close" aria-label="Đóng">×</button><article></article></dialog><aside id="privacy" hidden><strong>Chia sẻ thông tin thiết bị?</strong><p>Nếu bạn đồng ý, quản trị viên Sona sẽ thấy loại máy, hệ điều hành, trình duyệt, khu vực gần đúng theo IP và thời gian truy cập. Sona dùng cookie 24 giờ, lưu lịch sử 7 ngày và dọn hàng ngày. Bạn có thể đổi trong Cài đặt.</p><button value="no">Từ chối</button> <button value="yes">Đồng ý</button></aside></body></html>

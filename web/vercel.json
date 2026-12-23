@@ -33,5 +33,17 @@
         }
       ]
     }
+  ],
+  "crons": [
+    {
+      "path": "/api/presence",
+      "schedule": "0 2 * * *"
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/admin",
+      "destination": "/admin.html"
+    }
   ]
 }

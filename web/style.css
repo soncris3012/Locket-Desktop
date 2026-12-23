@@ -71,3 +71,5 @@ nav button:first-child svg{fill:none;stroke-width:2}
 .viewButton:hover{color:white}.viewerList:not(:empty){margin-top:15px;padding:12px;background:#fff1;border-radius:18px;max-height:36dvh;overflow:auto}
 .viewer{display:flex;align-items:center;gap:10px;margin:12px 0}.viewer span{flex:1;overflow-wrap:anywhere}.viewer time{font-size:12px}.viewer .face img{border-radius:50%;height:32px}
 #preview{max-height:92dvh;overflow:auto}#preview .close{position:sticky;top:0;z-index:1;background:#463a50}
+.author{display:flex;align-items:center;gap:10px;margin:12px 0 18px}.author strong{flex:1;overflow-wrap:anywhere}.author img{border-radius:50%}
+#privacy{position:fixed;z-index:50;left:50%;bottom:15px;transform:translateX(-50%);width:min(95vw,510px);background:#312538;border:1px solid #fff3;box-shadow:0 15px 80px #0009;padding:19px;border-radius:24px;font-size:14px}#privacy p{margin:8px 0 14px;color:#ece1ef}#tracking{margin-top:10px}

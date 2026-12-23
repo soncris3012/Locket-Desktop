@@ -1,0 +1,10 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Sona · Quản trị thiết bị</title>
+<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="admin.css"><script type="module" src="admin.js"></script>
+<body><main><header><div class="brand"><b>♥</b> Sona</div><small>QUẢN TRỊ WEB</small><button id="exitAdmin" hidden>Đăng xuất</button></header>
+<form id="gate"><h2>Quản lý thiết bị</h2><p>Nhập khóa quản trị riêng của Sona.</p><label>Khóa truy cập<input id="secret" type="password" required autocomplete="off"></label><button class="cta">Mở bảng quản trị →</button></form>
+<output role="status"></output>
+<section hidden><div class="bar"><h1>Thiết bị truy cập</h1><button id="update">↻ Làm mới</button></div>
+<p id="updated"></p><div class="stats"><div>Đang hoạt động<strong id="active"></strong></div><div>Hôm nay<strong id="today"></strong></div><div>7 ngày qua<strong id="week"></strong></div></div>
+<div class="bar"><input type="search" placeholder="Tìm thiết bị, khu vực, trình duyệt…" aria-label="Tìm kiếm"><select aria-label="Trạng thái"><option>Tất cả</option><option>Đang hoạt động</option></select></div>
+<div class="table"><table><thead><tr><th>Thiết bị / Phiên</th><th>Hệ điều hành</th><th>Trình duyệt</th><th>Khu vực ước tính</th><th>Truy cập lần đầu</th><th>Hoạt động cuối</th></tr></thead><tbody></tbody></table><p id="empty">Chưa có phiên phù hợp.</p></div>
+<p>Chỉ tính phiên trình duyệt đã đồng ý chia sẻ. Chấm xanh biểu thị trang đang hiển thị trong 3 phút gần nhất. Mỗi phiên tối đa 24 giờ. Một thiết bị có thể có nhiều phiên. Khu vực và hệ điều hành có thể sai lệch. Giờ Việt Nam.</p></section></main></body></html>

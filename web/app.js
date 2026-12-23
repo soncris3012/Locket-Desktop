@@ -46,17 +46,17 @@ function face(id){
  if(avatars.has(id)){const img=el('img');img.src=avatars.get(id);img.alt='';icon.replaceChildren(img)}
  return icon
 }
-let profiles=true
+
 function profile(id){
- if(!id||names.has(id)||!profiles)return Promise.resolve(label(id))
+ if(!id||names.has(id)||!session)return Promise.resolve(label(id))
  if(!lookup.has(id))lookup.set(id,request('https://api.locketcamera.com/fetchUserV2',session.idToken,{data:{user_uid:id}}).then(r=>{
-  const p=r.result?.data||r.result||r.data||r
-  const n=[p.first_name||p.firstName,p.last_name||p.lastName].filter(Boolean).join(' ')||p.username
+  const raw=r.result?.data||r.result||r.data||r,p=raw.user||raw.profile||raw
+  const n=[p.first_name||p.firstName,p.last_name||p.lastName].filter(Boolean).join(' ')||p.display_name||p.displayName||p.username
   const pic=media(p.profile_picture_url||p.profilePictureUrl||p.photo_url||p.profile_pic_url)
   if(pic)avatars.set(id,pic)
   if(n)names.set(id,n)
   return label(id)
- }).catch(()=>{profiles=false;return label(id)}))
+ }).catch(()=>{lookup.delete(id);return label(id)}))
  return lookup.get(id)
 }
 let queue=Promise.resolve()
@@ -76,7 +76,13 @@ function photo(m){
  b.onclick=()=>{
   const area=$('preview').querySelector('article'),full=el(video?'video':'img')
   full.src=video||src;full.controls=true
-  area.replaceChildren(full,el('h3',m.caption||''),el('p',label(m.user)+' · '+stamp(m.date)))
+  const author=el('div',null,'author'),who=el('strong',names.get(m.user)||'Đang tải tên…')
+  author.append(face(m.user),who,el('time',stamp(m.date)))
+  area.replaceChildren(full,el('h3',m.caption||''),author)
+  profile(m.user).then(n=>{
+   who.textContent=n
+   author.firstChild.replaceWith(face(m.user))
+  })
   if(m.user===session.localId)addViewers(area,m)
   $('preview').showModal()
  }
