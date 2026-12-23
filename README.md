@@ -1,4 +1,26 @@
-# Sona
+# Sona · Locket trên máy tính
+
+Ứng dụng độc lập cho người dùng Locket. Dùng tài khoản của chính bạn để xem kỷ niệm, chụp và đăng ảnh, trò chuyện cá nhân. Dữ liệu hiển thị phụ thuộc vào quyền Locket cung cấp.
+
+| Nền tảng | Mở hoặc tải bản mới nhất | Yêu cầu |
+| --- | --- | --- |
+| Web | [Mở Sona Web](https://sona-moments.vercel.app/) | Trình duyệt hiện đại |
+| Windows | [Tải Sona.exe](https://github.com/soncris3012/Locket-Desktop/releases/latest/download/Sona.exe) | Windows 10/11 x64, Internet |
+| Mac | [Tải Sona.dmg](https://github.com/soncris3012/Locket-Desktop/releases/latest/download/Sona.dmg) | macOS 26 trở lên, Apple Silicon |
+
+[Thông tin bản phát hành](https://github.com/soncris3012/Locket-Desktop/releases/latest) · [SHA-256](https://github.com/soncris3012/Locket-Desktop/releases/latest/download/SHA256SUMS)
+
+**Windows** mở Sona Web trong cửa sổ Edge hoặc trình duyệt mặc định. Tệp EXE chưa ký số và chưa kiểm thử trên máy Windows thực.
+
+**Mac** mở DMG rồi kéo Sona vào Applications. Ứng dụng ký ad hoc và chưa được Apple công chứng. Nếu hệ điều hành chặn ứng dụng, bạn có thể dùng bản web.
+
+## Mã nguồn
+
+[macOS](https://github.com/soncris3012/Locket-Desktop/tree/main) · [Web](https://github.com/soncris3012/Locket-Desktop/tree/web/web) · [Windows](https://github.com/soncris3012/Locket-Desktop/tree/windows/windows)
+
+<details>
+<summary>Hướng dẫn phát triển và ghi chú phiên bản cũ</summary>
+
 Ứng dụng macOS 26 cho Apple Silicon. Mã Swift độc lập. Bản tham khảo doi2523/Locket-Desktop v1.1.0 được giữ ở nhánh upstream-v1.1.0 cùng giấy phép MIT. Quá trình build không dùng mã thực thi của Locket Dio.
 
 Chạy bash build.sh trong thư mục mã nguồn trên Mac có Command Line Tools. Mở Sona.dmg rồi kéo Sona vào Applications. Chữ ký ad hoc chỉ dùng cục bộ.
@@ -27,3 +49,5 @@ Yêu cầu Homebrew webp trên Apple Silicon. Dùng bash test.sh để thử ngo
 
 ## Sona 1.6
 Khi phản hồi đăng bài chưa rõ, đối chiếu tên tệp và chủ bài với lịch sử gần đây tối đa ba lần. Nút Kiểm tra lại chỉ đọc dữ liệu. Nút Đã thấy trên iPhone đóng ảnh nháp mà không gửi lại. Trạng thái này chỉ được giữ trong phiên.
+
+</details>
