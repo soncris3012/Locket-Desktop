@@ -23,9 +23,12 @@ struct Thumb: View {
     }
 }
 struct Home: View {
+    @Environment(\.scenePhase) var phase
     @StateObject var db = Store()
     @StateObject var cam = Camera()
     @StateObject var account = Account()
+    @State var localCalendar=false
+    @State var macContacts=false
     @State var tab = 3
     @State var pending: CGImage?
     @State var caption = ""
@@ -47,18 +50,34 @@ struct Home: View {
             LinearGradient(colors:tab == 1 ? [Color(red:0.34,green:0.21,blue:0.44),Color(red:0.19,green:0.055,blue:0.25)] : [Color(red:0.14,green:0.085,blue:0.07),Color(red:0.22,green:0.13,blue:0.15)],startPoint:.topLeading,endPoint:.bottomTrailing).ignoresSafeArea()
             VStack(spacing:18) {
                 if tab != 3 { header }
-                if tab == 1 { camera } else if tab == 0 { memories } else if tab == 2 { chats } else { LocketView(account:account,db:db) }
+                if account.signed && tab == 0 {
+                    Picker("Nguồn",selection:$localCalendar){Text("Locket").tag(false);Text("Trên Mac").tag(true)}.pickerStyle(.segmented).labelsHidden()
+                }
+                if account.signed && tab == 2 {
+                    Picker("Nguồn",selection:$macContacts){Text("Bạn Locket").tag(false);Text("Messages trên Mac").tag(true)}.pickerStyle(.segmented).labelsHidden()
+                }
+                if tab == 1 { camera } else if tab == 0 {
+                    if account.signed && !localCalendar {CloudCalendar(account:account,db:db)} else {memories}
+                } else if tab == 2 {
+                    if account.signed && !macContacts {CloudFriends(account:account,db:db)} else {chats}
+                } else { LocketView(account:account,db:db) }
                 HStack(spacing:0) {
                     ForEach(0..<4) { i in
                         Button { tab = i } label:{
                             Image(systemName:["calendar","house.fill","bubble.left.fill","heart.fill"][i]).font(.title2).frame(width:74,height:52)
                                 .foregroundStyle(.white.opacity(tab == i ? 1:0.48)).background(.black.opacity(tab == i ? 0.32:0),in:Capsule())
-                        }.help(["Kỷ niệm","Camera","Messages","Locket"][i])
+                        }.help(["Kỷ niệm","Camera","Bạn bè","Locket"][i])
                     }
                 }.padding(5).background(.white.opacity(0.13),in:Capsule()).overlay(Capsule().stroke(.white.opacity(0.18)))
             }.padding(.horizontal,24).padding(.vertical,20).frame(maxWidth:615)
         }.buttonStyle(.plain).font(.system(.body,design:.rounded,weight:.semibold)).foregroundStyle(.white)
         .frame(minWidth:390,minHeight:600)
+        .task(id:account.signed) {
+            while account.signed && !Task.isCancelled {
+                do {try await Task.sleep(for:.seconds(90))} catch{return}
+                if phase == .active && (account.feedOK || account.historyDone) && account.historyError.isEmpty {await account.update()}
+            }
+        }
         .onChange(of:tab) { stop() }
         .onReceive(NotificationCenter.default.publisher(for:NSApplication.didResignActiveNotification)) { _ in stop() }
         .onDisappear { stop() }
@@ -69,12 +88,12 @@ struct Home: View {
     var header: some View {
         ZStack {
             if tab == 1 {
-                Button { tab = 2 } label:{Label("\(friends.count) liên hệ Mac",systemImage:"person.2.fill").pill()}
-            } else { Text(tab == 0 ? "Kỷ niệm Mac":"Messages").font(.title2.bold()) }
+                Button { tab = 2 } label:{Label(account.signed ? account.friendCount+" bạn Locket" : String(friends.count)+" liên hệ Mac",systemImage:"person.2.fill").pill()}
+            } else { Text(tab == 0 ? "Kỷ niệm":(account.signed && !macContacts ? "Bạn Locket":"Messages")).font(.title2.bold()) }
             HStack {
                 Button { NSWorkspace.shared.open(db.root) } label:{Image(systemName:"folder.fill").pill()}.help("Mở thư mục dữ liệu trên Mac")
                 Spacer()
-                if tab == 2 {
+                if tab == 2 && (!account.signed || macContacts) {
                     Button {edit = Friend(name:"",address:"")} label:{Image(systemName:"square.and.pencil").pill(pink).foregroundStyle(.black)}.help("Thêm bạn")
                 } else {
                     Menu {
@@ -98,7 +117,7 @@ struct Home: View {
     }
     func shutter() {
         if let pending {
-            do {try db.add(pending,caption:caption); self.pending=nil;caption="";month=Date();tab=0} catch {db.error=error.localizedDescription}
+            do {try db.add(pending,caption:caption); self.pending=nil;caption="";month=Date();localCalendar=true;tab=0} catch {db.error=error.localizedDescription}
         } else if cam.frame == nil {cam.start()}
         else if seconds>0 {countdown?.cancel();seconds=0}
         else {
@@ -148,7 +167,7 @@ struct Home: View {
                 Button {stop();pending=nil;caption=""} label:{Image(systemName:"xmark.circle").font(.title).frame(width:62,height:50)}.disabled(pending == nil && cam.frame == nil && cam.status.isEmpty).help("Hủy ảnh và tắt camera")
             }.padding(.horizontal,24)
             if pending != nil {Button("Lưu vào kỷ niệm",action:shutter)}
-            else {Button {show(photos)} label:{Label("Lịch sử  ·  \(photos.count)",systemImage:"photo.stack.fill")}}
+            else {Button {if account.signed {tab=3} else {show(photos)}} label:{Label("Lịch sử  ·  \(account.signed ? account.photos.count : photos.count)",systemImage:"photo.stack.fill")}}
         }
     }
     func show(_ items:[Moment],play:Bool=false) {
@@ -338,6 +357,7 @@ struct LocketView:View {
     @State var password=""
     @State var people=false
     @State var selection:RemotePhoto?
+    @State var limit=120
     @State var author=""
     var visible:[RemotePhoto] {author.isEmpty ? account.photos : account.photos.filter{$0.author==author}}
     @State var work:Task<Void,Never>?
@@ -380,38 +400,29 @@ struct LocketView:View {
                         }
                     } label:{Text(author.isEmpty ? "Mọi người" : account.names[author] ?? "Đã lọc")}.fixedSize()
                     Button("Ảnh · "+String(visible.count)){people=false}.pill(people ? .white.opacity(0.06):.purple)
-                    Button("Bạn · "+String(account.contacts.count)){people=true}.pill(people ? .purple:.white.opacity(0.06))
+                    Button("Bạn · "+account.friendCount){people=true}.pill(people ? .purple:.white.opacity(0.06))
                 }
                 if !account.progress.isEmpty {Text(account.progress).font(.caption)}
                 if !account.historyError.isEmpty {Text(account.historyError).font(.caption).foregroundStyle(.orange)}
                 ScrollView {
                     LazyVStack(spacing:14) {
                         if people {
-                            ForEach(account.contacts,id:\.self) {id in
-                                HStack {
-                                    Image(systemName:"person.crop.circle.fill").foregroundStyle(pink).font(.largeTitle)
-                                    Text(account.names[id] ?? "Bạn Locket · "+String(id.suffix(5)));Spacer()
-                                }.padding(.horizontal)
-                            }
+                            FriendRows(account:account,query:"") {id in author=id;people=false}
                         } else {
                             if account.photos.isEmpty && account.feedOK {Text("Không có ảnh mới trong phản hồi của Locket.")}
                             LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:4),count:3),spacing:4) {
-                                ForEach(visible){p in
+                                ForEach(visible.prefix(limit)){p in
                                     Button {selection=p} label:{HistoryTile(photo:p)}.buttonStyle(.plain).help(account.names[p.author] ?? "Xem khoảnh khắc")
                                 }
                             }
+                            if visible.count>limit {Button("Xem thêm"){limit+=120}.pill().onAppear{limit+=120}}
                         }
                     }
-                }
+                }.onChange(of:author){limit=120}
             }
             Button("Mở Phản chiếu iPhone"){NSWorkspace.shared.open(URL(fileURLWithPath:"/System/Applications/iPhone Mirroring.app"))}.foregroundStyle(pink)
         }.sheet(item:$selection){p in MomentPanel(account:account,db:db,photo:p)}
-        .task(id:account.signed) {
-            while account.signed && !Task.isCancelled {
-                do {try await Task.sleep(for:.seconds(90))} catch{return}
-                if phase == .active && (account.feedOK || account.historyDone) && account.historyError.isEmpty {await account.update()}
-            }
-        }.onDisappear {password=""}
+        .onDisappear {password=""}
     }
 }
 
@@ -493,5 +504,105 @@ struct MomentPanel:View {
                 }
             }
         }.padding(18).frame(width:380,height:540).onDisappear{player?.pause()}
+    }
+}
+
+struct FriendRows:View {
+    @ObservedObject var account:Account
+    let query:String
+    let select:(String)->Void
+    var body:some View {
+        if !account.friendError.isEmpty {
+            Text(account.friendError).foregroundStyle(.orange)
+            Button("Tải lại bạn bè"){Task{await account.readFriends()}}.pill().disabled(account.loadingFriends)
+        }
+        if !account.friendsReady && account.friendError.isEmpty {ProgressView("Đang tải bạn bè…")}
+        if account.friendsReady && account.contacts.isEmpty {Text("Locket trả về danh sách trống.")}
+        ForEach(account.contacts.filter{query.isEmpty || (account.names[$0] ?? "").localizedCaseInsensitiveContains(query)},id:\.self) {id in
+            let name=account.names[id] ?? "Bạn …"+String(id.suffix(5))
+            Button {select(id)} label:{
+                HStack(spacing:14) {
+                    Text(String(name.prefix(1))).font(.title2).frame(width:48,height:48).background(pink.opacity(0.18),in:Circle())
+                    Text(name).font(.title3.bold())
+                    Spacer()
+                    Image(systemName:"chevron.right").foregroundStyle(.secondary)
+                }.padding(5).contentShape(Rectangle())
+            }.buttonStyle(.plain)
+        }
+    }
+}
+struct CloudFriends:View {
+    @ObservedObject var account:Account
+    @ObservedObject var db:Store
+    @State var search=""
+    @State var person=""
+    var body:some View {
+        if person.isEmpty {
+            TextField("Tìm bạn Locket",text:$search).textFieldStyle(.plain).pill()
+            ScrollView {LazyVStack {FriendRows(account:account,query:search){person=$0}}}
+            Button("Xem tin nhắn trên Phản chiếu iPhone"){NSWorkspace.shared.open(URL(fileURLWithPath:"/System/Applications/iPhone Mirroring.app"))}.foregroundStyle(pink)
+        } else {
+            Button("‹  "+(account.names[person] ?? "Bạn bè")){person=""}.pill()
+            RemoteGrid(photos:account.photos.filter{$0.author==person},account:account,db:db)
+        }
+    }
+}
+struct RemoteGrid:View {
+    let photos:[RemotePhoto]
+    @ObservedObject var account:Account
+    @ObservedObject var db:Store
+    @State var selection:RemotePhoto?
+    @State var count=90
+    var body:some View {
+        ScrollView {
+            if photos.isEmpty {Text(account.historyDone ? "Không có ảnh trong lịch sử đã nhận." : "Chưa có ảnh trong phần lịch sử đã tải.")}
+            LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:5),count:3),spacing:5) {
+                ForEach(photos.prefix(count)){p in Button {selection=p} label:{HistoryTile(photo:p)}}
+            }
+            if photos.count>count {Button("Xem thêm"){count+=90}.pill()}
+        }.sheet(item:$selection){p in MomentPanel(account:account,db:db,photo:p)}
+    }
+}
+struct CloudCalendar:View {
+    @ObservedObject var account:Account
+    @ObservedObject var db:Store
+    @State var month=Date()
+    @State var selected:Date?
+    let cal=Calendar.current
+    var body:some View {
+        if let day=selected {
+            Button("‹  "+day.formatted(date:.long,time:.omitted)){selected=nil}.pill()
+            RemoteGrid(photos:account.dates[day] ?? [],account:account,db:db)
+        } else {
+            let first=cal.dateInterval(of:.month,for:month)!.start
+            let offset=(cal.component(.weekday,from:first)+5)%7
+            let total=cal.range(of:.day,in:.month,for:month)!.count
+            ScrollView {
+                HStack {
+                    Button{month=cal.date(byAdding:.month,value:-1,to:month)!} label:{Image(systemName:"chevron.left").padding()}
+                    Spacer()
+                    Button(month.formatted(.dateTime.month(.wide).year().locale(Locale(identifier:"vi_VN")))){month=Date()}.font(.title2.bold())
+                    Spacer()
+                    Button{month=cal.date(byAdding:.month,value:1,to:month)!} label:{Image(systemName:"chevron.right").padding()}
+                }
+                LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:6),count:7),spacing:7){
+                    ForEach(["T2","T3","T4","T5","T6","T7","CN"],id:\.self){Text($0).foregroundStyle(.secondary)}
+                    ForEach(0..<(offset+total),id:\.self){n in
+                        let day=cal.date(byAdding:.day,value:n-offset,to:first)!
+                        let items=account.dates[day] ?? []
+                        Button {selected=day} label:{
+                            ZStack {
+                                if let p=items.first {HistoryTile(photo:p).id(p.id)}
+                                else {RoundedRectangle(cornerRadius:12).fill(.white.opacity(0.08)).aspectRatio(1,contentMode:.fit)}
+                                Text(String(n-offset+1)).shadow(color:.black,radius:3).padding(3).background(.black.opacity(items.isEmpty ? 0:0.45),in:Capsule())
+                            }.overlay(RoundedRectangle(cornerRadius:12).stroke(items.isEmpty ? .clear:pink,lineWidth:2))
+                        }.disabled(items.isEmpty || n<offset).opacity(n<offset ? 0:1).help(String(items.count)+" mục")
+                    }
+                }.padding(8)
+                Text("Locket · "+String(account.photos.count)+" mục").pill()
+                Text(account.progress).foregroundStyle(.secondary)
+                if !account.historyError.isEmpty {Text(account.historyError).foregroundStyle(.orange)}
+            }
+        }
     }
 }

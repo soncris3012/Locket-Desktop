@@ -106,6 +106,17 @@ struct RemotePhoto:Identifiable {
     private var cursor:String?
     private var pages=Set<String>()
     private var skipped=0
+    @Published var friendError=""
+    @Published var friendsReady=false
+    @Published var loadingFriends=false
+    var friendCount:String { friendsReady ? String(contacts.count) : (friendError.isEmpty ? "…" : "!") }
+    private(set) var dates=[Date:[RemotePhoto]]()
+    private var known=Set<String>()
+    func index(_ photos:[RemotePhoto]) {
+        for p in photos where known.insert(p.id).inserted {
+            if let date=p.date {dates[Calendar.current.startOfDay(for:date),default:[]].append(p)}
+        }
+    }
     var me:String {uid}
     func readHistory(fetch: (String,String) async throws -> Object = {try await Network.json($0,token:$1)}) async throws {
         let g=generation
@@ -121,7 +132,16 @@ struct RemotePhoto:Identifiable {
             guard data.isEmpty || data["documents"] is [Object] || data["nextPageToken"] is String else{throw Issue("Định dạng lịch sử không hợp lệ.")}
             let docs=data["documents"] as? [Object] ?? []
             let entries=docs.compactMap(History.entry)
-            photos=History.merge(photos,entries)
+            if initial && !photos.isEmpty, let end=photos.last?.date,
+               entries.allSatisfy({($0.date ?? .distantPast)<=end}) {
+                var pageIDs=Set<String>()
+                let fresh=entries.filter{!known.contains($0.id) && pageIDs.insert($0.id).inserted}
+                index(fresh)
+                photos.append(contentsOf:fresh)
+            } else {
+                index(entries)
+                photos=History.merge(photos,entries)
+            }
             if initial {skipped+=docs.count-entries.count}
             last=Date()
             if !initial {break}
@@ -146,6 +166,7 @@ struct RemotePhoto:Identifiable {
         return try History.viewers(result)
     }
     func logout(){
+        dates=[:];known=[];friendError="";friendsReady=false;loadingFriends=false
         progress="";historyDone=false;historyError="";cursor=nil;pages=[];skipped=0
         generation=UUID()
         signed=false;busy=false;message="";photos=[];names=[:];contacts=[];last=nil;feedOK=false
@@ -180,10 +201,16 @@ struct RemotePhoto:Identifiable {
                 token=t;refresh=r;expiry=Date().addingTimeInterval(3200)
             } catch {if g==generation {logout();message="Phiên hết hạn. Hãy đăng nhập lại."};return}
         }
+        async let friendsJob:Void=readFriends()
+        await readMoments(g)
+        await friendsJob
+    }
+    private func readMoments(_ g:UUID) async {
+        guard g==generation else{return}
         do {
             let feed=try await Network.json("https://api.locketcamera.com/getLatestMomentV2",["data":["excluded_users":[] as [String],"include_group_moments":true,"should_count_missed_moments":true] as Object],token:token)
             guard g==generation else{return}
-            photos=History.merge(photos,try RemotePhoto.unpack(feed));last=Date();feedOK=true
+            let newest=try RemotePhoto.unpack(feed);index(newest);photos=History.merge(photos,newest);last=Date();feedOK=true
         } catch {guard g==generation else{return};feedOK=false;message="Bảng tin · "+error.localizedDescription}
         guard g==generation,!Task.isCancelled else{return}
         do {
@@ -194,20 +221,27 @@ struct RemotePhoto:Identifiable {
             historyError="Lịch sử · "+error.localizedDescription
             if !historyDone {progress="Tạm dừng · bấm làm mới để thử tiếp"}
         }
-        guard g==generation,!Task.isCancelled else{return}
+    }
+    func readFriends(fetch:(String,String) async throws -> Object = { try await Network.json($0,token:$1) }) async {
+        guard signed,!loadingFriends else{return}
+        let g=generation
+        loadingFriends=true;friendError=""
+        defer {if generation==g {loadingFriends=false}}
         do {
             let base="https://firestore.googleapis.com/v1/projects/locket-4252a/databases/(default)/documents/users/"+uid+"/friends?pageSize=300"
             var docs=[Object](),page:String?,seen=Set<String>()
             repeat {
-                let result=try await Network.json(History.page(base,page),token:token)
+                let result=try await fetch(History.page(base,page),token)
                 guard g==generation else{return}
                 docs += result["documents"] as? [Object] ?? []
                 page=result["nextPageToken"] as? String
             } while page != nil && page != "" && seen.insert(page!).inserted
+            var ids=Set<String>()
             contacts=docs.compactMap { doc in
                 let field=(doc["fields"] as? Object)?["user"] as? Object
                 return field?["stringValue"] as? String ?? (doc["name"] as? String)?.components(separatedBy:"/").last
-            }
+            }.filter{!$0.isEmpty && ids.insert($0).inserted}
+            friendsReady=true
             names[uid]="Bạn"
             for friend in contacts where names[friend]==nil {
                 guard g==generation,!Task.isCancelled else{return}
@@ -220,6 +254,6 @@ struct RemotePhoto:Identifiable {
                 let label=(first+" "+family).trimmingCharacters(in:.whitespaces)
                 names[friend]=label.isEmpty ? (data["username"] as? String ?? "Bạn Locket"):label
             }
-        } catch {if g==generation {message += (message.isEmpty ? "":"\n")+"Bạn bè · "+error.localizedDescription}}
+        } catch {if g==generation {friendError=(friendsReady ? "Cập nhật hồ sơ · ":"Bạn bè · ")+error.localizedDescription}}
     }
 }

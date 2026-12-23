@@ -15,3 +15,6 @@ Chỉ dùng tài khoản của bạn. Kết nối không chính thức, có th�
 Bảng tin gộp ảnh mới và các trang lịch sử Firestore của tài khoản đến khi hết nextPageToken. Mở tab tim để xem, chọn Mọi người hoặc Ảnh của tôi. Nhấn ảnh cá nhân rồi chọn Ai đã xem để gửi yêu cầu đọc danh sách từ Locket. Chỉ có dữ liệu khi dịch vụ cấp quyền. Video phát trực tuyến. Lịch sử và danh sách người xem chỉ lưu trong phiên. Chưa xác minh bằng tài khoản thật.
 Tham khảo định dạng dữ liệu của itskevinz/locket-mini. Không dùng mã kích hoạt Gold, dịch vụ proxy, hoặc cơ chế giả lập chứng thực thiết bị.
 Kiểm thử ngoại tuyến bằng swiftc Store.swift History.swift Locket.swift CloudTest.swift -o testcloud && ./testcloud.
+
+## Sona 1.3
+Danh bạ tải song song với lịch sử. Lịch Locket nhóm theo ngày trên Mac, chọn một ngày để mở ảnh. Tab bạn bè lọc ảnh theo người và tách riêng danh bạ Messages. Không tải tin nhắn Locket. Đồng bộ định kỳ khi cửa sổ hoạt động. Phiên và mục lục ảnh không lưu xuống đĩa.

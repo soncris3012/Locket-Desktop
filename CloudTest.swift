@@ -18,6 +18,12 @@ import Foundation
  precondition((try? History.viewers(["error":"denied"]))==nil)
  precondition(RemotePhoto(["videoUrl":"https://cdn.locketcamera.com/video"])?.video != nil)
  let account=Account()
+ account.signed=true
+ account.names["test"]="Test"
+ precondition(account.friendCount=="…")
+ await account.readFriends {_,_ in ["documents":[["name":"friends/test"],["name":"friends/test"]]]}
+ precondition(account.contacts==["test"] && account.friendCount=="1" && !account.historyDone)
+ print("PASS friends before history")
  var calls=0
  do {
      try await account.readHistory { _,_ in
@@ -36,8 +42,10 @@ import Foundation
  precondition(account.historyDone && account.photos.count==2)
  try await account.readHistory {_,_ in ["documents":[doc]]}
  precondition(account.photos.count==2)
+ precondition(account.dates.values.flatMap{$0}.count==2)
  print("PASS interruption, resume, duplicate pages, refresh")
  account.photos=items;account.signed=true;account.contacts=["a"];account.logout()
+ precondition(account.dates.isEmpty && !account.friendsReady)
  precondition(!account.signed && account.contacts.isEmpty && account.photos.isEmpty)
  print("PASS cloud parser, URL checks, logout")
  }
