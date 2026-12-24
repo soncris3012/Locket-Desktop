@@ -14,3 +14,5 @@ td,th{padding:18px 12px;text-align:left;border-bottom:1px solid #ffffff10}th,p,.
 #trend div{display:grid;grid-template-columns:52px 1fr auto;align-items:center;gap:12px;font-size:14px;font-variant-numeric:tabular-nums}
 #trend progress{width:100%;accent-color:#ffdc70}#trend{margin-bottom:20px}
 #ghData summary{padding:12px 0;color:#ebbcff}
+#ghData .stats{grid-template-columns:repeat(4,1fr)}
+@media(max-width:720px){#ghData .stats{grid-template-columns:repeat(2,1fr)}}
