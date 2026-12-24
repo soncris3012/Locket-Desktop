@@ -9,3 +9,8 @@ table{width:100%;border-collapse:collapse;white-space:nowrap;font-size:14px}
 td,th{padding:18px 12px;text-align:left;border-bottom:1px solid #ffffff10}th,p,.stats{font-size:14px;color:#c4b9cc}td small{margin:4px 0 0;color:#b5a7be}
 #empty{text-align:center;padding:24px}h1{font-size:clamp(24px,4vw,40px)}
 @media(max-width:650px){.stats div{padding:10px;font-size:12px}.stats{gap:5px}.bar{flex-wrap:wrap}.bar select{margin-top:0}header small{font-size:10px}header{padding-bottom:28px}}
+#ghData{padding-bottom:18px;border-bottom:1px solid #fff2;margin-bottom:36px}
+.stats strong{color:white}#sum{color:#ffdc70}
+#trend div{display:grid;grid-template-columns:52px 1fr auto;align-items:center;gap:12px;font-size:14px;font-variant-numeric:tabular-nums}
+#trend progress{width:100%;accent-color:#ffdc70}#trend{margin-bottom:20px}
+#ghData summary{padding:12px 0;color:#ebbcff}

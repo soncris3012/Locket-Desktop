@@ -1,3 +1,4 @@
+import {downloads} from '../lib/downloads.js'
 import {list,put,del} from '@vercel/blob'
 import {createCipheriv,createDecipheriv,createHash,randomBytes,timingSafeEqual} from 'node:crypto'
 const hash=s=>createHash('sha256').update(s).digest()
@@ -67,6 +68,8 @@ export default async function handler(req,res){
    if(expired.length)await del(expired)
    cursor=page.cursor
   }while(cursor)
-  return res.json({now,rows:rows.sort((a,b)=>b.last-a.last)})
+  const github=await downloads({list,put}).catch(()=>null)
+  if(cron&&!github)return res.status(503).end()
+  return res.json({now,github,rows:rows.sort((a,b)=>b.last-a.last)})
  }catch{return res.status(503).json({error:'unavailable'})}
 }
