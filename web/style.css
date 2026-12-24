@@ -101,7 +101,6 @@ body:has(#privacy:not([hidden])) #login{padding-bottom:260px}
 #shell[data-tab=photos] #view{grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}
 #shell[data-tab=photos] .tile{border:0;border-radius:16%;width:100%;min-width:0}
 #shell[data-tab=photos] #status{position:absolute;left:-9999px}
-#shell[data-tab=photos] #view:empty~#more{margin-top:30px}
 #shell[data-tab=photos] .content:has(#view:empty) #status{position:static;padding:20px}
 #filterBar{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;justify-items:center;margin:0;padding:calc(16px + env(safe-area-inset-top)) 5% 24px;position:sticky;top:0;background:linear-gradient(#140e0deb,transparent)}
 #chooser{top:calc(100% - 14px)}
@@ -145,3 +144,7 @@ body:has(#privacy:not([hidden])) #login{padding-bottom:260px}
 .activitySheet .viewer .face,.activitySheet .viewer .face img{width:44px;height:44px;object-fit:cover}
 .activitySheet .viewer .face{outline:2px solid #ffffff26}
 .activitySheet small,.activitySheet time{color:#bbb}.activityEmoji{font-size:26px;max-width:32%;overflow-wrap:anywhere}
+#shell[data-tab=photos] #more,#shell.single .gridEnd{display:none}
+.gridEnd{min-height:1px;text-align:center;color:#ddd;font-size:14px}
+.gridEnd:not(:empty){padding:18px 12px}
+.gridEnd button{margin-left:12px}
