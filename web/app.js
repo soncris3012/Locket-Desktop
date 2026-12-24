@@ -30,8 +30,8 @@ auth.onsubmit=async e=>{
 }
 const base='https://firestore.googleapis.com/v1/projects/locket-4252a/databases/'
 const esc=encodeURIComponent
-async function page(path,order,cursor,db='(default)'){
- const q=new URLSearchParams({pageSize:'80'})
+async function page(path,order,cursor,db='(default)',size=80){
+ const q=new URLSearchParams({pageSize:String(size)})
  if(order)q.set('orderBy',order+' desc')
  if(cursor)q.set('pageToken',cursor)
  const data=await request(base+db+'/documents/'+path+'?'+q,session.idToken)
@@ -77,7 +77,7 @@ async function playMoment(player){
   if(player.isConnected)player.retryControl.hidden=false
  }
 }
-function photo(m){
+function photo(m,before=null){
  const src=media(m.thumbnail_url||m.thumbnailUrl||m.image_url||m.imageUrl),video=media(m.video_url||m.videoUrl)
  if((!src&&!video)||(tab==='photos'&&clipsOnly&&!video))return
  const b=el('button',null,'tile'),img=el(src?'img':'video')
@@ -119,7 +119,7 @@ function photo(m){
   else $('preview').showModal()
   if(video&&!document.hidden)playMoment(full)
  }
- view.append(b)
+ view.insertBefore(b,before)
 }
 function render(d){
  const me=session.localId
@@ -191,7 +191,7 @@ async function load(more=false){
    if(seq!==run)return
    for(const d of batch.items){
     const m=moment(d)
-    if((!authorId||m.user===authorId)&&!seen.has(d.id)){photo(m);seen.add(d.id)}
+    if(!seen.has(d.id)){seen.add(d.id);if(!authorId||m.user===authorId)photo(m)}
    }
    trackHistoryPage(next,batch.next)
    next=batch.next
@@ -316,7 +316,7 @@ function drawMonth(){
   b.onclick=()=>{selected=selected===i?0:i;drawMonth()}
   days.append(b)
  }
- for(const [day,items] of groups)if(!selected||day===selected)items.forEach(photo)
+ for(const [day,items] of groups)if(!selected||day===selected)items.forEach(item=>photo(item))
 }
 for(const [id,delta] of [['prev',-1],['next',1]])$(id).onclick=()=>{
  month=new Date(month.getFullYear(),month.getMonth()+delta,1);selected=0;drawMonth()
@@ -737,6 +737,7 @@ function leavePost(restore=true){
  const video=focusPost.querySelector('video')
  if(video){video.onerror=null;video.pause();video.removeAttribute('src');video.load()}
  selectedTile=null
+ notice.hidden=true
  focusPost.hidden=true;focusPost.replaceChildren()
  $('shell').classList.remove('single')
  if(restore){window.scrollTo(0,gridY);if(!observer)loadNearEnd()}
@@ -750,6 +751,7 @@ function relativeDate(value){
 function showPost(tile,m,full,author){
  if(!selectedTile)gridY=window.scrollY
  selectedTile=tile
+ if(tile===view.firstElementChild)notice.hidden=true
  focusPost.hidden=false;$('shell').classList.add('single')
  const frame=el('div',null,'momentFrame'),caption=focusPost.querySelector('h3')
  full.before(frame);frame.append(full,caption)
@@ -836,7 +838,7 @@ async function stepFeed(direction){
  if(!dest)return
  dest.click()
  if(!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
-  focusPost.animate?.([{transform:'translateY('+direction*45+'px)',opacity:0.4},{transform:'none',opacity:1}],{duration:210,easing:'ease-out'})
+  focusPost.animate?.([{transform:'translateY('+direction*45+'px)',opacity:0.4},{transform:'none',opacity:1}],{duration:270,easing:'cubic-bezier(.2,.8,.2,1)'})
 }
 let lastWheel=-Infinity,wheelSum=0,wheelUsed=false
 document.addEventListener('wheel',e=>{
@@ -952,3 +954,99 @@ window.addEventListener('pageshow',e=>{if(e.persisted)resume()})
 window.addEventListener('online',resume)
 document.addEventListener('visibilitychange',resume)
 if(active)renew()
+
+// Keep the head independent of the cursor used by infinite scrolling.
+const notice=el('button','↑ Ảnh mới','newMoment')
+notice.hidden=true
+$('shell').append(notice)
+notice.onclick=()=>{
+ if(!focusPost.querySelector('input')?.value)view.firstElementChild?.click()
+ else focusPost.querySelector('input').focus()
+}
+let checking=-1,after=0,delay=5000
+async function recent(){
+ if(!session||document.hidden||!['photos','calendar'].includes(tab)||checking===run||Date.now()<after)return
+ const seq=checking=run,path='history/'+esc(session.localId)+'/entries'
+ try{
+  let cursor=null
+  const fresh=new Map(),visited=new Set()
+  do{
+   visited.add(cursor)
+   const batch=await page(path,'date',cursor,'locket',cursor?80:12)
+   if(seq!==run)return
+   for(const d of batch.items)if(!seen.has(d.id))fresh.set(d.id,d)
+   if(!seen.size||batch.items.some(d=>seen.has(d.id)))break
+   cursor=batch.next
+  }while(cursor&&!visited.has(cursor))
+  const before=view.firstElementChild
+  for(const d of fresh.values()){
+   if(seen.has(d.id))continue
+   seen.add(d.id)
+   const m=moment(d)
+   if(tab==='calendar')continue
+   if(!authorId||m.user===authorId)photo(m,before)
+  }
+  if(tab==='calendar'&&fresh.size){
+   entries.unshift(...Array.from(fresh.values(),moment))
+   drawMonth()
+  }
+  if(tab==='photos'&&before!==view.firstElementChild){
+   if(selectedTile)notice.hidden=false
+   if(!busy)status.textContent=view.childElementCount+' mục'
+  }
+  delay=5000;after=Date.now()+1000
+ }catch{if(seq===run){delay=Math.min(120000,delay*2);after=Date.now()+delay}}
+ finally{if(checking===seq)checking=-1}
+}
+setInterval(recent,5000)
+document.addEventListener('visibilitychange',recent)
+window.addEventListener('focus',recent)
+window.addEventListener('online',()=>{after=0;recent()})
+
+const looks=el('dialog'),rail=el('div',null,'rail'),icons=el('div',null,'icons')
+looks.id='looks'
+const closeLooks=el('button','×','close'),saveLooks=el('button','Lưu','saveLooks')
+closeLooks.setAttribute('aria-label','Hủy')
+closeLooks.onclick=()=>looks.close()
+looks.append(closeLooks,el('h2','Giao diện camera'),rail,el('h2','Biểu tượng Sona'),icons,saveLooks)
+document.body.append(looks)
+const brand=document.querySelector('#shell .brand b'),fav=el('link')
+fav.rel='icon';document.head.append(fav)
+let styleIndex=0,iconIndex=-1
+function mark(){
+ looks.dataset.look=styleIndex
+ Array.from(rail.children).forEach((b,i)=>b.setAttribute('aria-pressed',i===styleIndex))
+ Array.from(icons.children).forEach((b,i)=>b.setAttribute('aria-pressed',i===iconIndex+1))
+}
+function restoreLooks(){
+ let data=[]
+ try{data=JSON.parse(localStorage.getItem('sona-looks'))||[]}catch{}
+ styleIndex=[0,1,2,3].includes(data[0])?data[0]:0
+ iconIndex=Number.isInteger(data[1])&&data[1]>=0&&data[1]<35?data[1]:-1
+ $('shell').dataset.look=styleIndex
+ if(iconIndex>=0){
+  const img=el('img');img.alt='';img.src=fav.href='/looks/look'+iconIndex+'.png'
+  brand.replaceChildren(img)
+ }else{brand.textContent='♥';fav.removeAttribute('href')}
+ mark()
+}
+;['Tím','Cực quang','Hồng','Băng'].forEach((name,i)=>{
+ const b=el('button'),img=el('img')
+ b.dataset.look=i;img.src='/looks/look'+[24,10,6,7][i]+'.png';img.alt=''
+ b.append(el('small','●   ▬   ●'),img,el('i'),el('span',name))
+ b.onclick=()=>{styleIndex=i;mark();b.scrollIntoView?.({block:'nearest',inline:'center',behavior:'smooth'})}
+ rail.append(b)
+})
+for(let i=-1;i<35;i++){
+ const b=el('button'),img=el('img')
+ b.setAttribute('aria-label',i<0?'Mặc định':'Biểu tượng '+(i+1))
+ if(i<0)b.append(el('b','♥'))
+ else{img.src='/looks/look'+i+'.png';img.alt='';img.loading='lazy';b.append(img)}
+ b.onclick=()=>{iconIndex=i;mark()};icons.append(b)
+}
+$('customize').onclick=()=>{restoreLooks();looks.showModal();looks.scrollTop=0;rail.children[styleIndex].scrollIntoView?.({block:'nearest',inline:'center'})}
+saveLooks.onclick=()=>{
+ try{localStorage.setItem('sona-looks',JSON.stringify([styleIndex,iconIndex]))}catch{saveLooks.textContent='Không lưu được trên trình duyệt';return}
+ restoreLooks();looks.close();$('settings').close()
+}
+restoreLooks()

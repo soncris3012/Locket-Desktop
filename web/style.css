@@ -149,3 +149,28 @@ body:has(#privacy:not([hidden])) #login{padding-bottom:260px}
 .gridEnd:not(:empty){padding:18px 12px}
 .gridEnd button{margin-left:12px}
 .gold{display:block;color:#ffda65;margin:16px 0;text-decoration:none;font-weight:700}#studio .frame #clipPreview{object-fit:contain;background:black;z-index:2}
+[data-look="0"]{--sky:#674399;--base:#381857;--tone:#df82ff}
+[data-look="1"]{--sky:#286769;--base:#86405e;--tone:#efacff}
+[data-look="2"]{--sky:#934968;--base:#63253f;--tone:#ff84ca}
+[data-look="3"]{--sky:#656b72;--base:#35576b;--tone:#96dfff}
+#shell[data-tab=camera][data-look],#looks,.rail button{background:linear-gradient(150deg,var(--sky),var(--base))}
+#shell #snap,#dock #shutter{outline-color:var(--tone)}
+#shell #start,#looks .saveLooks{background:var(--tone);color:#18121c}
+#shell .brand img{width:36px;vertical-align:middle}
+#looks{width:min(100vw,460px);max-width:100%;max-height:92dvh;border-radius:36px;padding:20px;text-align:center;overscroll-behavior:contain}
+#looks::backdrop{background:#08071099;backdrop-filter:blur(6px)}
+#looks:before{content:'';display:block;margin:auto;width:34px;height:5px;border-radius:9px;background:#fff4}
+.rail{display:flex;overflow:auto;scroll-snap-type:x mandatory;gap:14px;padding:6px 18%;scrollbar-width:none}
+.rail button{flex:none;width:125px;padding:12px 0;border-radius:24px;scroll-snap-align:center;display:grid;justify-items:center;gap:12px;transition:transform .24s}
+.rail button[aria-pressed=true]{outline:2px solid var(--tone)}
+.rail button[aria-pressed=false]{transform:scale(.91)}
+.rail img{width:100%}.rail small{opacity:.45;word-spacing:14px}.rail i{background:white;width:26px;height:26px;border-radius:50%;outline:2px solid var(--tone);outline-offset:2px}
+.icons{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.icons button{padding:0;background:none;border:0;min-width:0}
+.icons img,.icons b{width:100%;aspect-ratio:1;display:grid;place-items:center}
+.icons b{background:#ffcf49;border-radius:23%;color:#24152e;font-size:32px}
+.icons button:after{content:'';display:block;margin:8px auto 0;width:23px;height:23px;line-height:23px;border:2px solid #fff4;border-radius:50%}
+.icons button[aria-pressed=true]:after{content:'✓';background:#ffc328;color:black;border-color:#ffc328}
+#looks .saveLooks{position:sticky;bottom:0;width:100%;margin-top:20px;box-shadow:0 6px 22px #0004}
+@media(prefers-reduced-motion:no-preference){#looks[open]{animation:rise .27s cubic-bezier(.2,.8,.2,1)}@keyframes rise{from{opacity:0;transform:translateY(48px)}}}
+.newMoment{position:fixed;z-index:5;top:calc(72px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);color:#251929;background:#ffdc72;padding:8px 16px;font-size:14px}
