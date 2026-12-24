@@ -353,7 +353,7 @@ public final class MainActivity extends Activity {
     Uri capture;
     SharedPreferences settings(){return getSharedPreferences("appearance",MODE_PRIVATE);}
     void skin(View target,int i){
-        int[][] colors={{0xff573570,0xff310e40},{0xff296168,0xff703552},{0xff934968,0xff63253f},{0xff656b72,0xff35576b}};
+        int[][] colors={{0xff573570,0xff310e40},{0xff296168,0xff703552},{0xff934968,0xff63253f},{0xff656b72,0xff35576b},{0xff242424,0xff171717},{0xff196d70,0xff1d4375},{0xff338ca6,0xff409475},{0xff706a5f,0xff735820},{0xff74432f,0xff753943},{0xff792441,0xff74312c},{0xff252425,0xff433717}};
         target.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,colors[i]));
     }
     void looks(){
@@ -363,14 +363,31 @@ public final class MainActivity extends Activity {
         panel.addView(text("Giao diện camera",19));
         HorizontalScrollView strip=new HorizontalScrollView(this);
         LinearLayout themes=box(true);strip.addView(themes);panel.addView(strip);
-        String[] labels={"Tím","Cực quang","Hồng","Băng"};
-        for(int i=0;i<4;i++){
-            int n=i;TextView b=button(labels[i],()->{
-                selected[0]=n;skin(panel,n);
-                for(int j=0;j<4;j++)((TextView)themes.getChildAt(j)).setText(labels[j]+(j==n?" ✓":""));
+        String[] labels={"Tím","Cực quang","Hồng","Băng","Than chì","Đại dương","Bạc hà","Sâm panh","San hô","Mâm xôi","Đen vàng"};
+        int[] accents={0xffdf82ff,0xffefacff,0xffff84ca,0xff96dfff,0xffffffff,0xff009aff,0xff87ff66,0xffffce4b,0xffff5269,0xffff2b60,0xffffda75};
+        TextView[] tags=new TextView[labels.length];
+        TextView save=text("Lưu",17);save.setTextColor(Color.BLACK);
+        bg(save,accents[selected[0]],24);
+        strip.setHorizontalScrollBarEnabled(false);
+        for(int i=0;i<labels.length;i++){
+            int n=i;
+            LinearLayout card=box(false);skin(card,n);
+            card.addView(text("●    ▬    ●",12));
+            ImageView pic=new ImageView(this);pic.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            String src=(mode==0||mode==2)&&!rows.isEmpty()?thumb(rows.get(i%rows.size())):"";
+            if(src.isEmpty())pic.setImageResource(getResources().getIdentifier("sona","drawable",getPackageName()));
+            else image(pic,src,420);
+            bg(pic,0x22000000,20);pic.setClipToOutline(true);card.addView(pic,-1,dp(120));
+            tags[i]=text(labels[i]+(i==selected[0]?" ✓":""),14);card.addView(tags[i]);
+            card.setOnClickListener(v->{
+                selected[0]=n;skin(panel,n);bg(save,accents[n],24);
+                for(int j=0;j<labels.length;j++)tags[j].setText(labels[j]+(j==n?" ✓":""));
+                strip.smoothScrollTo(v.getLeft()+(v.getWidth()-strip.getWidth())/2,0);
             });
-            if(i==selected[0])b.append(" ✓");skin(b,i);themes.addView(b,dp(130),dp(84));
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(120),-2);
+            lp.setMargins(dp(6),0,dp(6),0);themes.addView(card,lp);
         }
+        strip.post(()->strip.scrollTo(themes.getChildAt(selected[0]).getLeft()+(dp(120)-strip.getWidth())/2,0));
         panel.addView(text("Biểu tượng ứng dụng",19));
         ScrollView scroll=new ScrollView(this);LinearLayout list=box(false);scroll.addView(list);flex(panel,scroll);
         TextView[] marks=new TextView[36];
@@ -387,7 +404,9 @@ public final class MainActivity extends Activity {
                 cell.setOnClickListener(v->{marks[selected[1]].setText("○");selected[1]=n;marks[n].setText("🟡");});
             }
         }
-        new AlertDialog.Builder(this).setView(panel).setNegativeButton("Hủy",null).setPositiveButton("Lưu",(d,x)->{
+        panel.addView(save,-1,dp(48));
+        AlertDialog picker=new AlertDialog.Builder(this).setView(panel).setNegativeButton("Hủy",null).show();
+        save.setOnClickListener(v->{
             int old=prefs.getInt("icon",0);
             if(old!=selected[1]){
                 android.content.pm.PackageManager pm=getPackageManager();
@@ -395,8 +414,8 @@ public final class MainActivity extends Activity {
                 pm.setComponentEnabledSetting(new ComponentName(this,getPackageName()+".Launcher"+old),2,1);
             }
             prefs.edit().putInt("icon",selected[1]).putInt("style",selected[0]).apply();
-            skin(root,selected[0]);
-        }).show();
+            skin(root,selected[0]);picker.dismiss();
+        });
     }
     void choose(){
         if(writing)return;
