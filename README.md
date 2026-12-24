@@ -1,5 +1,7 @@
 # Sona · Locket trên máy tính
 
+[![Tải macOS](https://img.shields.io/github/downloads/soncris3012/Locket-Desktop/total/Sona.dmg?label=macOS&color=7653ba)](https://github.com/soncris3012/Locket-Desktop/releases) [![Tải Windows](https://img.shields.io/github/downloads/soncris3012/Locket-Desktop/total/Sona.exe?label=Windows&color=7653ba)](https://github.com/soncris3012/Locket-Desktop/releases)
+
 Ứng dụng độc lập cho người dùng Locket. Dùng tài khoản của chính bạn để xem kỷ niệm, chụp và đăng ảnh, trò chuyện cá nhân. Dữ liệu hiển thị phụ thuộc vào quyền Locket cung cấp.
 
 | Nền tảng | Mở hoặc tải bản mới nhất | Yêu cầu |
