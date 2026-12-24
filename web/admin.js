@@ -3,7 +3,7 @@ let key='',rows=[],now=0,loading=false
 const day=t=>Math.floor((t+7*3600000)/86400000)
 const online=r=>now-r.last<180000
 function render(){
- const tbody=q('tbody')
+ const tbody=q('#devices')
  tbody.replaceChildren()
  q('#active').textContent=rows.filter(online).length
  q('#today').textContent=rows.filter(r=>day(r.last)===day(now)).length
@@ -32,7 +32,7 @@ async function refresh(){
   q('#gate').hidden=true;q('section').hidden=q('#exitAdmin').hidden=false
   rows=result.rows;now=result.now
   q('#updated').textContent='Cập nhật lúc '+fmt.format(now)+' · Tự làm mới mỗi phút'
-  render()
+  render();showDownloads(result.github)
  }catch{q('output').textContent='Chưa cập nhật được dữ liệu. Hãy thử lại.'}
  finally{loading=false}
 }
@@ -42,3 +42,24 @@ q('#update').onclick=refresh
 q('select').onchange=q('[type=search]').oninput=render
 setInterval(()=>{if(!document.hidden)refresh()},60000)
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
+function showDownloads(g){
+ q('#ghData').hidden=!g
+ q('#ghStatus').textContent=g?'GitHub · '+fmt.format(g.at):'Chưa lấy được số liệu GitHub. Thử làm mới sau.'
+ if(!g)return
+ q('#sum').textContent=g.mac+g.win
+ q('#mac').textContent=g.mac
+ q('#win').textContent=g.win
+ const table=q('#versions'),chart=q('#trend')
+ table.replaceChildren();chart.replaceChildren()
+ for(const v of g.versions){
+  const row=table.insertRow()
+  for(const val of [v.version,v.mac,v.win,v.mac+v.win])row.insertCell().textContent=val
+ }
+ const max=Math.max(1,...g.history.map(h=>h.total))
+ for(const h of g.history){
+  const line=document.createElement('div'),bar=document.createElement('progress')
+  bar.max=max;bar.value=h.total;bar.setAttribute('aria-label',h.day)
+  line.append(h.day.slice(5).split('-').reverse().join('/'),bar,String(h.total))
+  chart.append(line)
+ }
+}
