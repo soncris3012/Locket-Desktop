@@ -92,6 +92,7 @@ public final class MainActivity extends Activity {
             LinearLayout bar=box(true);
             bar.addView(button(id==2||id==3?"‹":"↻",()->{if(mode==2||mode==3)back();else open(mode);}));
             TextView head=text(title,19);head.setTypeface(Typeface.DEFAULT_BOLD);head.setSingleLine();flex(bar,head);
+            if(id==0)bar.addView(button("▶ Phim",this::reel));
             bar.addView(button("•••",()->new AlertDialog.Builder(this).setTitle("Sona").setItems(new String[]{"Giao diện và biểu tượng","Đăng xuất"},(d,i)->{
                 if(i==0){looks();return;}
                 if(writing)return;
@@ -194,7 +195,7 @@ public final class MainActivity extends Activity {
                 if(id==0){
                     FrameLayout cell=(FrameLayout)old;
                     if(cell==null){
-                        cell=new FrameLayout(MainActivity.this);bg(cell,PANEL,dp(7));cell.setClipToOutline(true);
+                        cell=new FrameLayout(MainActivity.this);bg(cell,PANEL,Math.max(1,grid.getColumnWidth()/6/dp(1)));cell.setClipToOutline(true);
                         ImageView photo=new ImageView(MainActivity.this);photo.setScaleType(ImageView.ScaleType.CENTER_CROP);cell.addView(photo,-1,-1);
                         TextView play=text("▶",16);play.setShadowLayer(5,1,1,Color.BLACK);cell.addView(play,new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.START));
                     }
@@ -252,6 +253,7 @@ public final class MainActivity extends Activity {
                     if(thumb(m).isEmpty()&&movie(m).isEmpty())continue;
                     if(uid(m).isEmpty())m.put("user",uid(d));
                     if(first(m,"canonical_uid","moment_uid").isEmpty())m.put("canonical_uid",first(d,"canonical_uid","moment_uid","id"));
+                    if(!m.has("date"))m.put("date",d.opt("date"));
                     data.put(m);
                 }else data.put(d);
             }
@@ -301,12 +303,79 @@ public final class MainActivity extends Activity {
         }
         return super.dispatchTouchEvent(e);
     }
+    void reel(){
+        ArrayList<JSONObject> list=new ArrayList<>();
+        for(JSONObject m:rows){
+            if(!thumb(m).isEmpty())list.add(m);
+            if(list.size()==60)break;
+        }
+        if(list.isEmpty()){toast("Chưa có ảnh để trình chiếu");return;}
+        Collections.reverse(list);
+        Dialog dialog=new Dialog(this,android.R.style.Theme_Material_NoActionBar);
+        LinearLayout panel=box(false);panel.setBackgroundColor(0xff151315);
+        TextView close=button("Đóng",dialog::dismiss);panel.addView(close);
+        ImageView frame=new ImageView(this);frame.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        bg(frame,PANEL,48);frame.setClipToOutline(true);
+        int side=Math.min(getResources().getDisplayMetrics().widthPixels,Math.max(dp(100),getResources().getDisplayMetrics().heightPixels-dp(260)));
+        panel.addView(frame,side,side);
+        TextView date=text("",17);panel.addView(date);
+        LinearLayout controls=box(true);panel.addView(controls);
+        class Player implements Runnable{
+            int index=0;
+            boolean paused=false;
+            TextView toggle=button("Ⅱ",()->{
+                if(index==list.size()-1){index=0;paused=false;}else paused=!paused;
+                render();
+            });
+            void render(){
+                frame.removeCallbacks(this);
+                JSONObject m=list.get(index);
+                image(frame,thumb(m),420);
+                String raw=m.optString("date","");
+                String label="";
+                try{
+                    long ms=raw.contains("T")?java.time.Instant.parse(raw).toEpochMilli():Long.parseLong(raw);
+                    label=android.text.format.DateFormat.format("dd/MM/yyyy",ms<100000000000L?ms*1000:ms).toString();
+                }catch(Exception ignored){}
+                date.setText(label+"   ·   "+(index+1)+" / "+list.size());
+                toggle.setText(index==list.size()-1?"↻":paused?"▶":"Ⅱ");
+                if(!paused&&index<list.size()-1)frame.postDelayed(this,2000);
+            }
+            public void run(){
+                if(dialog.isShowing()&&!paused&&index+1<list.size()){index++;render();}
+            }
+        }
+        Player player=new Player();
+        controls.addView(button("‹",()->{if(player.index>0){player.index--;player.render();}}));
+        controls.addView(player.toggle);
+        controls.addView(button("›",()->{if(player.index+1<list.size()){player.index++;player.render();}}));
+        dialog.setContentView(panel);
+        dialog.setOnDismissListener(d->frame.removeCallbacks(player));
+        dialog.show();player.render();
+    }
     void detail(){
         screen(2,"Khoảnh khắc");
         JSONObject m=rows.get(position);String src=movie(m);
         if(src.isEmpty()){
             ImageView full=new ImageView(this);full.setScaleType(ImageView.ScaleType.FIT_CENTER);
             flex(body,full);image(full,thumb(m),1440);
+            if(full.getDrawable()==null)full.setImageBitmap(cache.get("420:"+thumb(m)));
+            full.setOnTouchListener(new View.OnTouchListener(){
+                float startY,startX;
+                public boolean onTouch(View v,MotionEvent e){
+                    if(e.getAction()==MotionEvent.ACTION_DOWN){startY=e.getY();startX=e.getX();}
+                    if(e.getAction()==MotionEvent.ACTION_UP){
+                        float dy=startY-e.getY();
+                        int dest=position+(dy>0?1:-1);
+                        if(Math.abs(dy)>dp(54)&&Math.abs(dy)>Math.abs(startX-e.getX())&&dest>=0&&dest<rows.size()){
+                            position=dest;detail();
+                            body.setTranslationY(Math.signum(dy)*dp(48));
+                            body.animate().translationY(0).setDuration(210).start();
+                        }
+                    }
+                    return true;
+                }
+            });
         }else{
             video=new VideoView(this);MediaController controls=new MediaController(this);video.setMediaController(controls);
             video.setOnErrorListener((p,w,x)->{toast("Không phát được video.");return true;});
