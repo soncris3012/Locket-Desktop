@@ -82,6 +82,7 @@ function photo(m,before=null){
  if((!src&&!video)||(tab==='photos'&&clipsOnly&&!video))return
  const b=el('button',null,'tile'),img=el(src?'img':'video')
  img.loading='lazy';img.alt='Kỷ niệm';img.src=src||video
+ if(src)b.momentPreview={src,date:m.date,user:m.user}
  b.append(img,el('span',video?'▶':''))
  b.onclick=()=>{
   const inline=tab==='photos'
@@ -749,7 +750,11 @@ function relativeDate(value){
  return minutes<1?'Vừa xong':minutes<60?minutes+'p':minutes<1440?Math.floor(minutes/60)+'g':minutes<10080?Math.floor(minutes/1440)+' ngày':stamp(value)
 }
 function showPost(tile,m,full,author){
- if(!selectedTile)gridY=window.scrollY
+ if(!selectedTile){
+  gridY=window.scrollY
+  if(!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+   focusPost.animate?.([{opacity:0,transform:'scale(.95)'},{opacity:1,transform:'none'}],{duration:220,easing:'ease-out'})
+ }
  selectedTile=tile
  if(tile===view.firstElementChild)notice.hidden=true
  focusPost.hidden=false;$('shell').classList.add('single')
@@ -777,11 +782,27 @@ function showPost(tile,m,full,author){
 function replyBar(m){
  const form=el('form',null,'replyBar'),field=el('input'),note=el('output'),send=el('button','↑')
  field.placeholder='Tin nhắn…';field.required=true;field.setAttribute('aria-label','Trả lời ảnh')
+ const moreEmoji=el('button','☺'),tray=el('div',null,'emojiTray')
+ moreEmoji.type='button';moreEmoji.setAttribute('aria-label','Thêm cảm xúc')
+ tray.hidden=true
+ function syncReply(){
+  moreEmoji.hidden=!!field.value
+  send.hidden=!field.value
+  if(field.value)tray.hidden=true
+  moreEmoji.setAttribute('aria-expanded',String(!tray.hidden))
+ }
+ moreEmoji.onclick=()=>{tray.hidden=!tray.hidden;syncReply()}
+ field.oninput=syncReply
+ for(const emoji of ['😂','🥰','😭','❤️','🔥','😮','🫶','✨','😘','🤣','🤍','👍']){
+  const pick=el('button',emoji);pick.type='button'
+  pick.onclick=()=>{field.value+=emoji;syncReply();field.focus()}
+  tray.append(pick)
+ }
  form.append(field)
  for(const emoji of ['🥹','💛','😍']){
-  const b=el('button',emoji);b.type='button';b.onclick=()=>{field.value+=emoji;field.focus()};form.append(b)
+  const b=el('button',emoji);b.type='button';b.onclick=()=>{field.value+=emoji;syncReply();field.focus()};form.append(b)
  }
- send.setAttribute('aria-label','Gửi trả lời');form.append(send)
+ send.setAttribute('aria-label','Gửi trả lời');form.append(moreEmoji,send);syncReply()
  form.onsubmit=async e=>{
   e.preventDefault()
   if(send.disabled||!field.value.trim())return
@@ -793,22 +814,75 @@ function replyBar(m){
    const r=await request('https://api.locketcamera.com/sendChatMessageV2',session.idToken,body)
    const d=r.result?.data||r.result||r.data||r
    if(!(d.conversation_uid||d.msg_id)||!accepted(r,d.conversation_uid))throw Error()
-   field.value='';note.textContent='Đã gửi'
+   field.value='';syncReply();note.textContent='Đã gửi'
   }catch{note.textContent='Chưa xác nhận. Kiểm tra trên điện thoại trước khi gửi lại.'}
   finally{for(const c of form.elements)c.disabled=false}
  }
- focusPost.append(note,form)
+ focusPost.append(note,tray,form)
 }
 $('news').onclick=()=>openTab('photos')
 $('accountMenu').onclick=()=>$('settings').showModal()
 $('logoutMenu').onclick=signOut
+const reel=el('dialog'),screenImage=el('img'),dateLabel=el('time'),controls=el('div')
+reel.id='momentReel'
+reel.setAttribute('aria-label','Trình chiếu ảnh gần đây')
+const closeReel=el('button','×'),previous=el('button','‹'),play=el('button','Ⅱ'),following=el('button','›')
+for(const [button,label] of [[closeReel,'Đóng'],[previous,'Ảnh trước'],[following,'Ảnh sau']])button.setAttribute('aria-label',label)
+controls.append(previous,play,following)
+const stage=el('div')
+stage.append(screenImage)
+screenImage.alt='Ảnh kỷ niệm'
+reel.append(closeReel,stage,dateLabel,el('small','♥  SONA'),controls)
+document.body.append(reel)
+let slides=[],slide=0,paused=false,reelTimer
+function scheduleSlide(){
+ clearTimeout(reelTimer)
+ const last=slide===slides.length-1
+ previous.disabled=slide===0
+ following.disabled=last
+ play.textContent=last?'↻':paused?'▶':'Ⅱ'
+ play.setAttribute('aria-label',last?'Xem lại':paused?'Tiếp tục':'Tạm dừng')
+ if(!last&&!paused&&!document.hidden&&reel.open)reelTimer=setTimeout(()=>displaySlide(slide+1),2000)
+}
+function displaySlide(index){
+ if(!slides[index]||!reel.open)return
+ slide=index
+ const {src,date,user}=slides[index]
+ screenImage.src=src
+ stage.replaceChildren(screenImage,face(user))
+ const when=new Date(date<1e11?date*1000:date)
+ dateLabel.textContent=date&&!isNaN(when)?when.toLocaleDateString('vi-VN',{dateStyle:'medium'}):(slide+1)+' / '+slides.length
+ if(!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+  stage.animate?.([{opacity:.55,transform:'scale(.985)'},{opacity:1,transform:'none'}],{duration:200})
+ scheduleSlide()
+}
+$('reel').onclick=()=>{
+ slides=Array.from(view.querySelectorAll('.tile img')).slice(0,60).map(img=>img.parentNode.momentPreview).filter(Boolean).reverse()
+ if(!slides.length){alert('Chưa có ảnh để trình chiếu');return}
+ paused=false
+ reel.showModal()
+ displaySlide(0)
+}
+previous.onclick=()=>displaySlide(slide-1)
+following.onclick=()=>displaySlide(slide+1)
+play.onclick=()=>{
+ if(slide===slides.length-1){paused=false;displaySlide(0)}
+ else{paused=!paused;scheduleSlide()}
+}
+closeReel.onclick=()=>reel.close()
+reel.onclose=()=>{clearTimeout(reelTimer);slides=[];screenImage.removeAttribute('src');stage.replaceChildren()}
+reel.onkeydown=e=>{
+ if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();displaySlide(slide+(e.key==='ArrowLeft'?-1:1))}
+}
+document.addEventListener('visibilitychange',()=>{if(reel.open)scheduleSlide()})
+
 $('backGrid').onclick=()=>leavePost()
 $('memories').onclick=()=>openTab('calendar')
 $('shutter').onclick=()=>openTab('camera')
 $('inbox').onclick=()=>openTab('chat')
 $('clips').onclick=()=>{clipsOnly=!clipsOnly;$('clips').setAttribute('aria-pressed',String(clipsOnly));openTab('photos')}
 document.addEventListener('keydown',e=>{
- if(document.querySelector('.activitySheet[open]')||!selectedTile||!chooser.hidden||$('settings').open||e.target.closest('input,video'))return
+ if(document.querySelector('dialog[open]')||!selectedTile||!chooser.hidden||$('settings').open||e.target.closest('input,video'))return
  if(e.key==='Escape')leavePost()
  if(['ArrowRight','ArrowDown'].includes(e.key)){e.preventDefault();stepFeed(1)}
  if(['ArrowLeft','ArrowUp'].includes(e.key)){e.preventDefault();stepFeed(-1)}
