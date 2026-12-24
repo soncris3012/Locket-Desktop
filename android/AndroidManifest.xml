@@ -1,13 +1,225 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.soncris3012.sona" android:versionCode="2" android:versionName="1.20">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.soncris3012.sona" android:versionCode="3" android:versionName="1.21">
  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
  <uses-permission android:name="android.permission.INTERNET"/>
  <application android:label="Sona" android:icon="@drawable/sona" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.NoActionBar">
   <provider android:name=".CaptureProvider" android:authorities="com.soncris3012.sona.capture" android:exported="false" android:grantUriPermissions="true"/>
   <activity android:name=".MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|keyboardHidden">
+  </activity>
+  <activity-alias android:name=".Launcher0" android:targetActivity=".MainActivity" android:enabled="true" android:exported="true" android:icon="@drawable/sona">
    <intent-filter>
     <action android:name="android.intent.action.MAIN"/>
     <category android:name="android.intent.category.LAUNCHER"/>
    </intent-filter>
-  </activity>
+  </activity-alias>
+  <activity-alias android:name=".Launcher1" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/look0">
+   <intent-filter>
+    <action android:name="android.intent.action.MAIN"/>
+    <category android:name="android.intent.category.LAUNCHER"/>
+   </intent-filter>
+  </activity-alias>
+  <activity-alias android:name=".Launcher2" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/look1">
+   <intent-filter>
+    <action android:name="android.intent.action.MAIN"/>
+    <category android:name="android.intent.category.LAUNCHER"/>
+   </intent-filter>
+  </activity-alias>
+  <activity-alias android:name=".Launcher3" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/look2">
+   <intent-filter>
+    <action android:name="android.intent.action.MAIN"/>
+    <category android:name="android.intent.category.LAUNCHER"/>
+   </intent-filter>
+  </activity-alias>
+  <activity-alias android:name=".Launcher4" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/look3">
+   <intent-filter>
+    <action android:name="android.intent.action.MAIN"/>
+    <category android:name="android.intent.category.LAUNCHER"/>
+   </intent-filter>
+  </activity-alias>
+  <activity-alias android:name=".Launcher5" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/look4">
+   <intent-filter>
+    <action android:name="android.intent.action.MAIN"/>
+    <category android:name="android.intent.category.LAUNCHER"/>
+   </intent-filter>
+  </activity-alias>
+  <activity-alias android:name=".Launcher6" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/look5">
+   <intent-filter>
+    <action android:name="android.intent.action.MAIN"/>
+    <category android:name="android.intent.category.LAUNCHER"/>
+   </intent-filter>
+  </activity-alias>
+  <activity-alias android:name=".Launcher7" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/look6">
+   <intent-filter>
+    <action android:name="android.intent.action.MAIN"/>
+    <category android:name="android.intent.category.LAUNCHER"/>
+   </intent-filter>
+  </activity-alias>
+  <activity-alias android:name=".Launcher8" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/look7">
+   <intent-filter>
+    <action android:name="android.intent.action.MAIN"/>
+    <category android:name="android.intent.category.LAUNCHER"/>
+   </intent-filter>
+  </activity-alias>
+  <activity-alias android:name=".Launcher9" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/look8">
+   <intent-filter>
+    <action android:name="android.intent.action.MAIN"/>
+    <category android:name="android.intent.category.LAUNCHER"/>
+   </intent-filter>
+  </activity-alias>
+  <activity-alias android:name=".Launcher10" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/look9">
+   <intent-filter>
+    <action android:name="android.intent.action.MAIN"/>
+    <category android:name="android.intent.category.LAUNCHER"/>
+   </intent-filter>
+  </activity-alias>
+  <activity-alias android:name=".Launcher11" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/look10">
+   <intent-filter>
+    <action android:name="android.intent.action.MAIN"/>
+    <category android:name="android.intent.category.LAUNCHER"/>
+   </intent-filter>
+  </activity-alias>
+  <activity-alias android:name=".Launcher12" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/look11">
+   <intent-filter>
+    <action android:name="android.intent.action.MAIN"/>
+    <category android:name="android.intent.category.LAUNCHER"/>
+   </intent-filter>
+  </activity-alias>
+  <activity-alias android:name=".Launcher13" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/look12">
+   <intent-filter>
+    <action android:name="android.intent.action.MAIN"/>
+    <category android:name="android.intent.category.LAUNCHER"/>
+   </intent-filter>
+  </activity-alias>
+  <activity-alias android:name=".Launcher14" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/look13">
+   <intent-filter>
+    <action android:name="android.intent.action.MAIN"/>
+    <category android:name="android.intent.category.LAUNCHER"/>
+   </intent-filter>
+  </activity-alias>
+  <activity-alias android:name=".Launcher15" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/look14">
+   <intent-filter>
+    <action android:name="android.intent.action.MAIN"/>
+    <category android:name="android.intent.category.LAUNCHER"/>
+   </intent-filter>
+  </activity-alias>
+  <activity-alias android:name=".Launcher16" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/look15">
+   <intent-filter>
+    <action android:name="android.intent.action.MAIN"/>
+    <category android:name="android.intent.category.LAUNCHER"/>
+   </intent-filter>
+  </activity-alias>
+  <activity-alias android:name=".Launcher17" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/look16">
+   <intent-filter>
+    <action android:name="android.intent.action.MAIN"/>
+    <category android:name="android.intent.category.LAUNCHER"/>
+   </intent-filter>
+  </activity-alias>
+  <activity-alias android:name=".Launcher18" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/look17">
+   <intent-filter>
+    <action android:name="android.intent.action.MAIN"/>
+    <category android:name="android.intent.category.LAUNCHER"/>
+   </intent-filter>
+  </activity-alias>
+  <activity-alias android:name=".Launcher19" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/look18">
+   <intent-filter>
+    <action android:name="android.intent.action.MAIN"/>
+    <category android:name="android.intent.category.LAUNCHER"/>
+   </intent-filter>
+  </activity-alias>
+  <activity-alias android:name=".Launcher20" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/look19">
+   <intent-filter>
+    <action android:name="android.intent.action.MAIN"/>
+    <category android:name="android.intent.category.LAUNCHER"/>
+   </intent-filter>
+  </activity-alias>
+  <activity-alias android:name=".Launcher21" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/look20">
+   <intent-filter>
+    <action android:name="android.intent.action.MAIN"/>
+    <category android:name="android.intent.category.LAUNCHER"/>
+   </intent-filter>
+  </activity-alias>
+  <activity-alias android:name=".Launcher22" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/look21">
+   <intent-filter>
+    <action android:name="android.intent.action.MAIN"/>
+    <category android:name="android.intent.category.LAUNCHER"/>
+   </intent-filter>
+  </activity-alias>
+  <activity-alias android:name=".Launcher23" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/look22">
+   <intent-filter>
+    <action android:name="android.intent.action.MAIN"/>
+    <category android:name="android.intent.category.LAUNCHER"/>
+   </intent-filter>
+  </activity-alias>
+  <activity-alias android:name=".Launcher24" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/look23">
+   <intent-filter>
+    <action android:name="android.intent.action.MAIN"/>
+    <category android:name="android.intent.category.LAUNCHER"/>
+   </intent-filter>
+  </activity-alias>
+  <activity-alias android:name=".Launcher25" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/look24">
+   <intent-filter>
+    <action android:name="android.intent.action.MAIN"/>
+    <category android:name="android.intent.category.LAUNCHER"/>
+   </intent-filter>
+  </activity-alias>
+  <activity-alias android:name=".Launcher26" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/look25">
+   <intent-filter>
+    <action android:name="android.intent.action.MAIN"/>
+    <category android:name="android.intent.category.LAUNCHER"/>
+   </intent-filter>
+  </activity-alias>
+  <activity-alias android:name=".Launcher27" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/look26">
+   <intent-filter>
+    <action android:name="android.intent.action.MAIN"/>
+    <category android:name="android.intent.category.LAUNCHER"/>
+   </intent-filter>
+  </activity-alias>
+  <activity-alias android:name=".Launcher28" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/look27">
+   <intent-filter>
+    <action android:name="android.intent.action.MAIN"/>
+    <category android:name="android.intent.category.LAUNCHER"/>
+   </intent-filter>
+  </activity-alias>
+  <activity-alias android:name=".Launcher29" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/look28">
+   <intent-filter>
+    <action android:name="android.intent.action.MAIN"/>
+    <category android:name="android.intent.category.LAUNCHER"/>
+   </intent-filter>
+  </activity-alias>
+  <activity-alias android:name=".Launcher30" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/look29">
+   <intent-filter>
+    <action android:name="android.intent.action.MAIN"/>
+    <category android:name="android.intent.category.LAUNCHER"/>
+   </intent-filter>
+  </activity-alias>
+  <activity-alias android:name=".Launcher31" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/look30">
+   <intent-filter>
+    <action android:name="android.intent.action.MAIN"/>
+    <category android:name="android.intent.category.LAUNCHER"/>
+   </intent-filter>
+  </activity-alias>
+  <activity-alias android:name=".Launcher32" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/look31">
+   <intent-filter>
+    <action android:name="android.intent.action.MAIN"/>
+    <category android:name="android.intent.category.LAUNCHER"/>
+   </intent-filter>
+  </activity-alias>
+  <activity-alias android:name=".Launcher33" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/look32">
+   <intent-filter>
+    <action android:name="android.intent.action.MAIN"/>
+    <category android:name="android.intent.category.LAUNCHER"/>
+   </intent-filter>
+  </activity-alias>
+  <activity-alias android:name=".Launcher34" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/look33">
+   <intent-filter>
+    <action android:name="android.intent.action.MAIN"/>
+    <category android:name="android.intent.category.LAUNCHER"/>
+   </intent-filter>
+  </activity-alias>
+  <activity-alias android:name=".Launcher35" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/look34">
+   <intent-filter>
+    <action android:name="android.intent.action.MAIN"/>
+    <category android:name="android.intent.category.LAUNCHER"/>
+   </intent-filter>
+  </activity-alias>
  </application>
 </manifest>

@@ -59,7 +59,13 @@ public final class MainActivity extends Activity {
     }
     void toast(String message){Toast.makeText(this,message,Toast.LENGTH_LONG).show();}
     void stop(){if(video!=null){video.stopPlayback();video=null;}}
-    protected void onPause(){super.onPause();if(video!=null)video.pause();}
+    final Handler timer=new Handler(Looper.getMainLooper());
+    final Runnable sync=new Runnable(){public void run(){
+        timer.postDelayed(this,5000);
+        if(mode==0&&!loading&&grid!=null)load(true);
+    }};
+    protected void onResume(){super.onResume();timer.post(sync);}
+    protected void onPause(){timer.removeCallbacks(sync);super.onPause();if(video!=null)video.pause();}
     protected void onDestroy(){epoch++;stop();io.shutdownNow();images.shutdownNow();super.onDestroy();}
     public void onCreate(Bundle state){
         super.onCreate(state);api=new Api(this);root=box(false);root.setBackgroundColor(DARK);
@@ -81,12 +87,13 @@ public final class MainActivity extends Activity {
         catch(Exception e){runOnUiThread(()->{if(n==epoch)fail.apply(e);});}});
     }
     void screen(int id,String title){
-        stop();epoch++;mode=id;root.removeAllViews();
+        stop();epoch++;mode=id;root.removeAllViews();skin(root,settings().getInt("style",0));
         if(id>=0){
             LinearLayout bar=box(true);
             bar.addView(button(id==2||id==3?"‹":"↻",()->{if(mode==2||mode==3)back();else open(mode);}));
             TextView head=text(title,19);head.setTypeface(Typeface.DEFAULT_BOLD);head.setSingleLine();flex(bar,head);
-            bar.addView(button("•••",()->new AlertDialog.Builder(this).setTitle("Sona").setItems(new String[]{"Đăng xuất"},(d,i)->{
+            bar.addView(button("•••",()->new AlertDialog.Builder(this).setTitle("Sona").setItems(new String[]{"Giao diện và biểu tượng","Đăng xuất"},(d,i)->{
+                if(i==0){looks();return;}
                 if(writing)return;
                 api.logout();api=new Api(this);cache.evictAll();rows.clear();names.clear();chat=peer="";grid=null;adapter=null;login();
             }).show()));root.addView(bar,-1,-2);
@@ -228,11 +235,12 @@ public final class MainActivity extends Activity {
         });
         load();
     }
-    void load(){
-        if(loading||(!rows.isEmpty()&&cursor.isEmpty()))return;
-        loading=true;status.setText("Đang tải…");int id=mode;
+    void load(){load(false);}
+    void load(boolean recent){
+        if(loading||(!recent&&!rows.isEmpty()&&cursor.isEmpty()))return;
+        loading=true;if(!recent)status.setText("Đang tải…");int id=mode;
         String path=id==0?"history/"+Uri.encode(api.uid)+"/entries":id==1?"users/"+Uri.encode(api.uid)+"/conversations":"conversations/"+Uri.encode(chat)+"/messages";
-        String next=cursor;Api session=api;
+        String next=recent?"":cursor;Api session=api;
         job(()->{
             JSONObject page=session.page(path,id==0?"date":id==1?"last_updated":"created_at",next);
             JSONArray docs=page.optJSONArray("documents"),data=new JSONArray();
@@ -250,13 +258,48 @@ public final class MainActivity extends Activity {
             return obj("data",data,"cursor",page.optString("nextPageToken"));
         },page->{
             JSONArray a=page.optJSONArray("data");int old=rows.size(),index=grid.getFirstVisiblePosition();
-            for(int i=0;i<a.length();i++)rows.add(id==3?0:rows.size(),a.optJSONObject(i));
+            if(id==0){
+                Set<String> known=new HashSet<>();
+                for(JSONObject row:rows)known.add(first(row,"canonical_uid","moment_uid","id"));
+                int added=0;
+                for(int i=0;i<a.length();i++){
+                    JSONObject row=a.optJSONObject(i);
+                    if(known.add(first(row,"canonical_uid","moment_uid","id"))){
+                        rows.add(recent?added:rows.size(),row);added++;
+                    }
+                }
+                if(recent){
+                    loading=false;
+                    if(added>0){
+                        int top=grid.getChildCount()>0?grid.getChildAt(0).getTop():0;
+                        adapter.notifyDataSetChanged();status.setText("");
+                        if(index>0)grid.setSelectionFromTop(index+added,top);
+                        if(old==0)cursor=page.optString("cursor");
+                    }
+                    return;
+                }
+            }else for(int i=0;i<a.length();i++)rows.add(id==3?0:rows.size(),a.optJSONObject(i));
             cursor=page.optString("cursor");if(cursor.equals(next))cursor="";
             adapter.notifyDataSetChanged();loading=false;
             if(id==3)grid.setSelection(old==0?rows.size()-1:index+a.length());
             status.setText(rows.isEmpty()?"Chưa có dữ liệu":"");
             if(rows.isEmpty()&&!cursor.isEmpty())load();
-        },e->{loading=false;status.setText("Không tải được. Nhấn ↻ để thử lại.");});
+        },e->{loading=false;if(!recent)status.setText("Không tải được. Nhấn ↻ để thử lại.");});
+    }
+    float startY,startX;
+    public boolean dispatchTouchEvent(MotionEvent e){
+        if(mode==2){
+            if(e.getActionMasked()==MotionEvent.ACTION_DOWN){startX=e.getX();startY=e.getY();}
+            float dy=startY-e.getY();
+            if(e.getActionMasked()==MotionEvent.ACTION_UP&&Math.abs(dy)>Math.max(dp(65),Math.abs(startX-e.getX()))){
+                int to=position+(dy>0?1:-1);
+                if(to>=0&&to<rows.size()){
+                    e.setAction(MotionEvent.ACTION_CANCEL);super.dispatchTouchEvent(e);
+                    position=to;detail();body.setTranslationY(Math.signum(dy)*dp(70));body.animate().translationY(0).setDuration(235).start();return true;
+                }
+            }
+        }
+        return super.dispatchTouchEvent(e);
     }
     void detail(){
         screen(2,"Khoảnh khắc");
@@ -308,6 +351,53 @@ public final class MainActivity extends Activity {
         },x->{writing=false;open(3);},e->{writing=false;input.setEnabled(true);status.setText("Chưa xác nhận gửi. Kiểm tra hội thoại trước khi thử lại.");});
     }
     Uri capture;
+    SharedPreferences settings(){return getSharedPreferences("appearance",MODE_PRIVATE);}
+    void skin(View target,int i){
+        int[][] colors={{0xff573570,0xff310e40},{0xff296168,0xff703552},{0xff934968,0xff63253f},{0xff656b72,0xff35576b}};
+        target.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,colors[i]));
+    }
+    void looks(){
+        SharedPreferences prefs=settings();
+        int[] selected={prefs.getInt("style",0),prefs.getInt("icon",0)};
+        LinearLayout panel=box(false);skin(panel,selected[0]);
+        panel.addView(text("Giao diện camera",19));
+        HorizontalScrollView strip=new HorizontalScrollView(this);
+        LinearLayout themes=box(true);strip.addView(themes);panel.addView(strip);
+        String[] labels={"Tím","Cực quang","Hồng","Băng"};
+        for(int i=0;i<4;i++){
+            int n=i;TextView b=button(labels[i],()->{
+                selected[0]=n;skin(panel,n);
+                for(int j=0;j<4;j++)((TextView)themes.getChildAt(j)).setText(labels[j]+(j==n?" ✓":""));
+            });
+            if(i==selected[0])b.append(" ✓");skin(b,i);themes.addView(b,dp(130),dp(84));
+        }
+        panel.addView(text("Biểu tượng ứng dụng",19));
+        ScrollView scroll=new ScrollView(this);LinearLayout list=box(false);scroll.addView(list);flex(panel,scroll);
+        TextView[] marks=new TextView[36];
+        for(int row=0;row<9;row++){
+            LinearLayout line=box(true);list.addView(line);
+            for(int j=0;j<4;j++){
+                int n=row*4+j;
+                LinearLayout cell=box(false);flex(line,cell);
+                ImageView image=new ImageView(this);
+                image.setImageResource(getResources().getIdentifier(n==0?"sona":"look"+(n-1),"drawable",getPackageName()));
+                image.setPadding(dp(5),dp(4),dp(5),0);cell.addView(image,-1,dp(66));
+                marks[n]=text(n==selected[1]?"🟡":"○",16);cell.addView(marks[n]);
+                cell.setContentDescription(n==0?"Mặc định":"Biểu tượng "+n);
+                cell.setOnClickListener(v->{marks[selected[1]].setText("○");selected[1]=n;marks[n].setText("🟡");});
+            }
+        }
+        new AlertDialog.Builder(this).setView(panel).setNegativeButton("Hủy",null).setPositiveButton("Lưu",(d,x)->{
+            int old=prefs.getInt("icon",0);
+            if(old!=selected[1]){
+                android.content.pm.PackageManager pm=getPackageManager();
+                pm.setComponentEnabledSetting(new ComponentName(this,getPackageName()+".Launcher"+selected[1]),1,1);
+                pm.setComponentEnabledSetting(new ComponentName(this,getPackageName()+".Launcher"+old),2,1);
+            }
+            prefs.edit().putInt("icon",selected[1]).putInt("style",selected[0]).apply();
+            skin(root,selected[0]);
+        }).show();
+    }
     void choose(){
         if(writing)return;
         new AlertDialog.Builder(this).setTitle("Khoảnh khắc mới").setItems(new String[]{"Chụp ảnh","Chọn ảnh hoặc MP4"},(d,i)->{
@@ -365,7 +455,7 @@ public final class MainActivity extends Activity {
         },draft->{status.setText("");preview(draft);},e->status.setText("Chọn ảnh ≤ 20 MB hoặc MP4 ≤ 10 giây, 10 MB."));
     }
     void preview(Draft draft){
-        LinearLayout form=box(false);EditText caption=input("Thêm chú thích…");
+        LinearLayout form=box(false);skin(form,settings().getInt("style",0));EditText caption=input("Thêm chú thích…");
         caption.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(120)});
         VideoView clip=new VideoView(this);
         if(draft.clip!=null){
