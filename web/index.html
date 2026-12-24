@@ -1,4 +1,4 @@
-<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sona · Locket trên web</title><link rel="stylesheet" href="style.css?v=116"><script type="module" src="app.js?v=116"></script><script type="module" src="visit.js"></script></head>
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sona · Locket trên web</title><link rel="stylesheet" href="style.css?v=117"><script type="module" src="app.js?v=117"></script><script type="module" src="visit.js"></script></head>
 <body><main id="login"><section class="hero"><div class="brand"><b>♥</b> Sona</div>
 <div class="art"><div class="post p1"></div><div class="post p2"></div><div class="post p3"></div><span>♥</span></div>
 <div class="intro"><h1>Gần nhau hơn<br>qua từng <em>khung hình.</em></h1><p>Chụp, đăng ảnh và xem trò chuyện của bạn trên Locket.</p></div></section>
@@ -7,7 +7,7 @@
 <label>Mật khẩu<input name="password" type="password" autocomplete="current-password" placeholder="Nhập mật khẩu" required></label>
 <button class="cta">Đăng nhập &nbsp; →</button><output></output>
 <section class="downloads" aria-label="Tải ứng dụng">
-<div><strong>Tải Sona cho máy tính</strong><a href="https://github.com/soncris3012/Locket-Desktop/releases/latest">v1.16 ↗</a></div>
+<div><strong>Tải Sona cho máy tính</strong><a href="https://github.com/soncris3012/Locket-Desktop/releases/latest">v1.17 ↗</a></div>
 <div class="platforms">
 <a href="https://github.com/soncris3012/Locket-Desktop/releases/latest/download/Sona.exe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 4l9-1v8H1zm11-1.3L23 1v10H12zM1 13h9v8l-9-1zm11 0h11v10l-11-1.6z"/></svg><span>Windows ↓<small>10/11 x64 · EXE</small></span></a>
 <a href="https://github.com/soncris3012/Locket-Desktop/releases/latest/download/Sona.dmg"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 2h16q2 0 2 2v12q0 2-2 2H4q-2 0-2-2V4q0-2 2-2m0 2v10h16V4zm6 15h4l1 2h3v1H6v-1h3z" fill-rule="evenodd"/></svg><span>macOS ↓<small>26 · Apple Silicon · DMG</small></span></a>
@@ -19,8 +19,8 @@
 <p id="status" role="status"></p><div id="people" hidden><button id="chats">Chat Locket</button><button id="friends">Bạn bè</button></div>
 <section id="month" hidden><div class="bar"><button id="prev" aria-label="Tháng trước">‹</button><strong id="period"></strong><button id="next" aria-label="Tháng sau">›</button></div><div id="days"></div></section>
 <section id="studio" hidden>
-<div class="frame"><span>♥</span><video muted playsinline hidden></video><canvas hidden></canvas></div>
-<div class="actions"><button id="pick">Chọn ảnh</button><input type="file" id="file" accept="image/*" hidden>
+<div class="frame"><span>♥</span><video muted playsinline hidden></video><canvas hidden></canvas><video id="clipPreview" controls playsinline hidden></video></div>
+<div class="actions"><button id="pick">Chọn ảnh hoặc video</button><input type="file" id="file" accept="image/*,video/mp4,.mp4" hidden>
 <button id="start" aria-label="Bật camera">Bật camera</button><button id="snap" hidden aria-label="Chụp ảnh"></button><button id="flip" hidden>Đổi camera</button><button id="reset" hidden>Chụp lại</button></div>
 <div id="draft" hidden><input id="caption" maxlength="120" placeholder="Thêm chú thích…" aria-label="Chú thích">
 <button id="send">Đăng cho tất cả bạn bè</button></div>
@@ -30,7 +30,7 @@
 <input id="message" placeholder="Tin nhắn…" aria-label="Tin nhắn" autocomplete="off" required>
 <button type="button">🔥</button><button type="button">💛</button><button type="button">😍</button>
 <button id="submitChat" aria-label="Gửi tin nhắn" disabled>↑</button></div></form><button id="more" hidden>Tải thêm</button><div id="dock" hidden><button id="backGrid" aria-label="Lưới ảnh" title="Lưới ảnh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg></button><div><button id="memories" aria-label="Kỷ niệm" title="Kỷ niệm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 5h16v15H4zM8 3v4M16 3v4M4 10h16M9 14h.1M15 14h.1M9 17h.1M15 17h.1"/></svg></button><button id="shutter" aria-label="Camera"></button><button id="inbox" aria-label="Tin nhắn" title="Tin nhắn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 12a9 8 0 0 1-9 8H4l1-4a9 8 0 1 1 16-4Z"/></svg></button></div><button id="clips" aria-label="Chỉ video" title="Chỉ video"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M2 4h20v16H2zM6 4v16M18 4v16M10 9l4 3-4 3z"/></svg></button><button id="sharePost" aria-label="Chia sẻ" title="Chia sẻ"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 15V2M8 6l4-4 4 4M5 11v10h14V11"/></svg></button></div></main></section>
-<dialog id="settings"><button class="close" aria-label="Đóng">×</button><h2>Giao diện</h2><button id="logoutMenu">Đăng xuất</button><label>Màu nền<select id="theme"><option value="plum">Tím mận</option><option value="night">Đêm</option></select></label><label>Ảnh mỗi hàng<select id="columns"><option>3</option><option>4</option><option>5</option></select></label><button id="apply">Áp dụng trên máy này</button>
+<dialog id="settings"><button class="close" aria-label="Đóng">×</button><h2>Cài đặt</h2><a class="gold" href="https://apps.apple.com/vn/app/locket-widget/id1600525061" target="_blank" rel="noopener noreferrer">✦ Locket Gold · Mở App Store ↗</a><button id="logoutMenu">Đăng xuất</button><label>Màu nền<select id="theme"><option value="plum">Tím mận</option><option value="night">Đêm</option></select></label><label>Ảnh mỗi hàng<select id="columns"><option>3</option><option>4</option><option>5</option></select></label><button id="apply">Áp dụng trên máy này</button>
 <button id="tracking"></button><details><summary>Đồng bộ giao diện qua Firebase</summary>
 <form id="cloud"><p>Dùng tài khoản Firebase của dự án database-f972e. Chỉ lưu màu nền và số cột. Đây là tài khoản riêng với Locket.</p>
 <input type="email" name="email" placeholder="Email Firebase" required autocomplete="off"><input name="password" type="password" placeholder="Mật khẩu Firebase" autocomplete="off" required>

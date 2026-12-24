@@ -70,3 +70,26 @@ assert.deepEqual(acts.map(v=>[v.id,v.viewed,v.emoji]),[['b',true,['😍']],['c',
 assert.throws(()=>activity({},{error:'denied'}))
 assert.deepEqual(activity({reactions:{a:['🔥','💛']}},null)[0].emoji,['🔥','💛'])
 console.log('PASS activity by uid and moment')
+const clip=new Blob(['clip'],{type:'video/mp4'})
+globalThis.fetch=async(url,opts)=>{
+ assert.equal(new URL(url).pathname,'/v0/b/locket-video/o')
+ const name=new URL(url).searchParams.get('name')
+ assert.match(name,/^users\/test\/moments\/videos\/\w{20}\.mp4$/)
+ assert.match(await opts.body.text(),/video\/mp4/)
+ return Response.json({name,downloadTokens:'demo'})
+}
+const movie=await upload(clip,session)
+const combined={...image,...movie}
+assert.equal(matches([{...image,user:'test'}],combined,'test'),false)
+assert.equal(matches([{...combined,user:'test'}],combined,'test'),true)
+globalThis.fetch=async(url,opts)=>{
+ const {data}=JSON.parse(opts.body)
+ assert.equal(data.video_url,movie.video_url)
+ assert.equal(data.thumbnail_url,image.thumbnail_url)
+ assert.equal(data.is_video,true)
+ return Response.json({result:{status:200}})
+}
+assert.ok(await publish(combined,'Test',session.idToken))
+globalThis.fetch=async()=>new Response('',{status:403})
+await assert.rejects(upload(clip,session),/403/)
+console.log('PASS MP4, cover, history confirmation and 403')
