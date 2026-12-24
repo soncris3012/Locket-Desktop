@@ -174,3 +174,25 @@ body:has(#privacy:not([hidden])) #login{padding-bottom:260px}
 #looks .saveLooks{position:sticky;bottom:0;width:100%;margin-top:20px;box-shadow:0 6px 22px #0004}
 @media(prefers-reduced-motion:no-preference){#looks[open]{animation:rise .27s cubic-bezier(.2,.8,.2,1)}@keyframes rise{from{opacity:0;transform:translateY(48px)}}}
 .newMoment{position:fixed;z-index:5;top:calc(72px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);color:#251929;background:#ffdc72;padding:8px 16px;font-size:14px}
+
+[data-look="4"]{--sky:#242424;--base:#171717;--tone:#ffffff}
+[data-look="5"]{--sky:#196d70;--base:#1d4375;--tone:#009aff}
+[data-look="6"]{--sky:#338ca6;--base:#409475;--tone:#87ff66}
+[data-look="7"]{--sky:#706a5f;--base:#735820;--tone:#ffce4b}
+[data-look="8"]{--sky:#74432f;--base:#753943;--tone:#ff5269}
+[data-look="9"]{--sky:#792441;--base:#74312c;--tone:#ff2b60}
+[data-look="10"]{--sky:#252425;--base:#433717;--tone:#ffda75}
+#looks{--card:min(56vw,26dvh,225px);padding:16px 0 22px;overflow:hidden}
+#looks[open]{display:flex;flex-direction:column;height:92dvh;gap:12px}
+#looks:before{margin:0 auto;flex:none}
+#looks h2{margin:0;font-size:22px}
+#looks .close{position:absolute;right:10px;top:8px}
+#looks .icons{min-height:0;overflow:auto;padding:12px 20px}
+#looks .rail{min-height:0;flex:1;align-items:center;padding:0 calc(50% - var(--card)/2);gap:12%;overflow-y:hidden}
+#looks .rail button{width:var(--card);height:min(100%,calc(var(--card)*2.15));padding:0;gap:0;grid-template-rows:17% auto 22% 14%;align-items:center;border-radius:calc(var(--card)*.19);background:linear-gradient(#ffffff18,#ffffff08),linear-gradient(var(--sky),var(--base));border:1px solid #fff2;outline:none}
+.rail img{height:auto;aspect-ratio:1;object-fit:cover;border-radius:18%}
+.rail i{width:calc(var(--card)*.21);height:auto;aspect-ratio:1;box-shadow:calc(var(--card)*.32) 0 0 -5px #ffffff21,calc(var(--card)*-.32) 0 0 -5px #ffffff21}
+#looks .saveLooks,#looks .switchLooks{width:91%;margin:0 auto;flex:none}
+#looks .saveLooks{font-size:18px;min-height:48px;border:0;border-radius:99px;color:black}
+#looks .switchLooks{background:none;border:none;color:white;padding:4px}
+@media(prefers-reduced-motion:reduce){.rail button{transition:none}}
