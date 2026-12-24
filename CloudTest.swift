@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 @main struct CloudTest {
  static func main() async throws {
  let photo:Object=["thumbnailUrl":"https://cdn.locketcamera.com/test","date":1700000000000,"id":"1"]
@@ -34,8 +35,15 @@ import Foundation
  account.signed=true
  account.names["test"]="Test"
  precondition(account.friendCount=="…")
- await account.readFriends {_,_ in ["documents":[["name":"friends/test"],["name":"friends/test"]]]}
+ await account.readFriends(loadProfile:{_,_ in ["result":["data":["user":["profile_pic_url":"https://cdn.locketcamera.com/avatar"]]]]},fetch:{_,_ in ["documents":[["name":"friends/test"],["name":"friends/test"]]]})
+ precondition(account.avatars["test"]?.url.lastPathComponent=="avatar")
  precondition(account.contacts==["test"] && account.friendCount=="1" && !account.historyDone)
+ await account.readFriends(loadProfile:{id,_ in
+    if id=="bad" {throw Issue("failed")}
+    return ["profile":["profilePictureUrl":"https://cdn.locketcamera.com/good"]]
+ },fetch:{_,_ in ["documents":[["name":"friends/bad"],["name":"friends/test"]]]})
+ precondition(account.avatars["test"]?.url.lastPathComponent=="good")
+ precondition(account.contacts==["bad","test"] && !account.friendError.isEmpty)
  print("PASS friends before history")
  var calls=0
  do {
@@ -57,7 +65,11 @@ import Foundation
  precondition(account.photos.count==2)
  precondition(account.dates.values.flatMap{$0}.count==2)
  print("PASS interruption, resume, duplicate pages, refresh")
- account.photos=items;account.signed=true;account.contacts=["a"];account.logout()
+ account.photos=items;account.signed=true;account.contacts=["a"];let sample=CGContext(data:nil,width:2,height:2,bitsPerComponent:8,bytesPerRow:8,space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)!.makeImage()!
+ TileCache.images.setObject(sample,forKey:items[0].url as NSURL)
+ precondition(TileCache.images.object(forKey:items[0].url as NSURL) != nil)
+ account.logout()
+ precondition(TileCache.images.object(forKey:items[0].url as NSURL)==nil && account.avatars.isEmpty)
  precondition(account.dates.isEmpty && !account.friendsReady)
  precondition(!account.signed && account.contacts.isEmpty && account.photos.isEmpty)
  print("PASS cloud parser, URL checks, logout")

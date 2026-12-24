@@ -73,6 +73,21 @@ enum Network {
         return obj
     }
 }
+@MainActor enum TileCache {
+    static let images:NSCache<NSURL,CGImage> = {
+        let cache=NSCache<NSURL,CGImage>()
+        cache.totalCostLimit=128*1024*1024
+        cache.countLimit=360
+        return cache
+    }()
+    nonisolated static func decode(_ data:Data) async throws -> CGImage {
+        try Task.checkCancellation()
+        guard data.count<20000000,let src=CGImageSourceCreateWithData(data as CFData,nil),
+            let image=CGImageSourceCreateThumbnailAtIndex(src,0,[kCGImageSourceCreateThumbnailFromImageAlways:true,kCGImageSourceCreateThumbnailWithTransform:true,kCGImageSourceThumbnailMaxPixelSize:400] as CFDictionary)
+        else {throw Issue("Ảnh")}
+        return image
+    }
+}
 struct RemotePhoto:Identifiable {
     var id:String
     var url:URL
@@ -254,6 +269,7 @@ struct RemotePhoto:Identifiable {
         }
     }
     func logout(){
+        TileCache.images.removeAllObjects()
         let cleared=ticket==nil || LoginTicket.remove()
         ticket=nil;renewing=false
         receipt=nil;dates=[:];known=[];friendError="";friendsReady=false;loadingFriends=false
@@ -311,7 +327,24 @@ struct RemotePhoto:Identifiable {
             if !historyDone {progress="Tạm dừng · bấm làm mới để thử tiếp"}
         }
     }
-    func readFriends(fetch:(String,String) async throws -> Object = { try await Network.json($0,token:$1) }) async {
+    func applyProfile(_ profile:Object,for friend:String){
+        let root=profile["result"] as? Object ?? profile
+        let raw=root["data"] as? Object ?? root
+        let data=(raw["user"] as? Object) ?? (raw["profile"] as? Object) ?? raw
+        for field in ["profile_picture_url","profilePictureUrl","photo_url","profile_pic_url","photoURL","photoUrl"] {
+            if let url=data[field] as? String,let pic=RemotePhoto(["thumbnail_url":url]){
+                avatars[friend]=pic
+                break
+            }
+        }
+        if friend==uid {names[friend]="Bạn";return}
+        let first=(data["first_name"] ?? data["firstName"]) as? String ?? ""
+        let family=(data["last_name"] ?? data["lastName"]) as? String ?? ""
+        let label=(first+" "+family).trimmingCharacters(in:.whitespaces)
+        let fallback=(data["display_name"] ?? data["displayName"] ?? data["username"]) as? String
+        names[friend]=label.isEmpty ? (fallback ?? names[friend] ?? "Bạn Locket"):label
+    }
+    func readFriends(loadProfile:(String,String) async throws -> Object = {try await Network.json("https://api.locketcamera.com/fetchUserV2",["data":["user_uid":$0]],token:$1)},fetch:(String,String) async throws -> Object = { try await Network.json($0,token:$1) }) async {
         guard signed,!loadingFriends else{return}
         let g=generation
         loadingFriends=true;friendError=""
@@ -332,19 +365,17 @@ struct RemotePhoto:Identifiable {
             }.filter{!$0.isEmpty && ids.insert($0).inserted}
             friendsReady=true
             names[uid]="Bạn"
-            for friend in contacts where names[friend]==nil {
+            for friend in [uid]+contacts where !friend.isEmpty {
                 guard g==generation,!Task.isCancelled else{return}
-                let profile=try await Network.json("https://api.locketcamera.com/fetchUserV2",["data":["user_uid":friend]],token:token)
-                guard g==generation else{return}
-                let root=profile["result"] as? Object ?? profile
-                let data=root["data"] as? Object ?? root
-                if let raw=(data["profile_picture_url"] ?? data["profilePictureUrl"] ?? data["photo_url"]) as? String {
-                    avatars[friend]=RemotePhoto(["thumbnail_url":raw])
+                do {
+                    let profile=try await loadProfile(friend,token)
+                    guard g==generation,!Task.isCancelled else{return}
+                    applyProfile(profile,for:friend)
+                } catch {
+                    guard g==generation,!Task.isCancelled else{return}
+                    friendError="Một số hồ sơ chưa tải được."
+                    if error.localizedDescription.contains("Quá nhiều yêu cầu"){break}
                 }
-                let first=(data["first_name"] ?? data["firstName"]) as? String ?? ""
-                let family=(data["last_name"] ?? data["lastName"]) as? String ?? ""
-                let label=(first+" "+family).trimmingCharacters(in:.whitespaces)
-                names[friend]=label.isEmpty ? (data["username"] as? String ?? "Bạn Locket"):label
             }
         } catch {if g==generation {friendError=(friendsReady ? "Cập nhật hồ sơ · ":"Bạn bè · ")+error.localizedDescription}}
     }

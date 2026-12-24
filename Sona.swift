@@ -155,7 +155,11 @@ struct Home: View {
                     Menu {
                         Text("Sona • Dữ liệu trên máy")
                         Button("Nhập ảnh hoặc video…"){pick()}
-                    } label:{Text("S").font(.title3.bold()).frame(width:42,height:42).background(pink.opacity(0.35),in:Circle())}.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                    } label:{
+                        if let avatar=account.avatars[account.me] {
+                            HistoryTile(photo:avatar).frame(width:42,height:42).clipShape(Circle())
+                        } else {Image(systemName:"person.crop.circle.fill").font(.system(size:36))}
+                    }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                 }
             }
         }.frame(height:46)
@@ -470,13 +474,14 @@ struct LocketView:View {
 import AVKit
 struct HistoryTile:View {
     let photo:RemotePhoto
+    @State var loaded:URL?
     @State var pic:CGImage?
     @State var failed=false
     var body:some View {
         Color.white.opacity(0.07).aspectRatio(1,contentMode:.fit).overlay {
             GeometryReader { geo in
                 ZStack {
-                    if let pic {Image(decorative:pic,scale:1).resizable().scaledToFill()}
+                    if let pic=(loaded==photo.url ? pic : nil) ?? TileCache.images.object(forKey:photo.url as NSURL) {Image(decorative:pic,scale:1).resizable().scaledToFill()}
                     else if failed {Image(systemName:"photo.badge.exclamationmark")}
                     else if photo.video == nil {ProgressView().controlSize(.small)}
                 }.frame(width:geo.size.width,height:geo.size.height).clipped()
@@ -484,13 +489,18 @@ struct HistoryTile:View {
         }.overlay(alignment:.topTrailing) {
             if photo.video != nil {Image(systemName:"play.circle.fill").font(.title2).shadow(radius:4).padding(8)}
         }.clipShape(RoundedRectangle(cornerRadius:19)).task(id:photo.url) {
-            guard photo.video != photo.url else{return}
+            let url=photo.url
+            failed=false
+            loaded=url
+            pic=TileCache.images.object(forKey:url as NSURL)
+            guard pic==nil,photo.video != url else{return}
             do {
-                let (data,r)=try await Network.client.data(from:photo.url)
+                try await Task.sleep(nanoseconds:60_000_000)
+                let (data,r)=try await Network.client.data(from:url)
+                guard (r as? HTTPURLResponse)?.statusCode==200 else{throw Issue("Ảnh")}
+                let im=try await TileCache.decode(data)
                 try Task.checkCancellation()
-                guard (r as? HTTPURLResponse)?.statusCode==200,data.count<20000000,
-                    let src=CGImageSourceCreateWithData(data as CFData,nil),
-                    let im=CGImageSourceCreateThumbnailAtIndex(src,0,[kCGImageSourceCreateThumbnailFromImageAlways:true,kCGImageSourceCreateThumbnailWithTransform:true,kCGImageSourceThumbnailMaxPixelSize:400] as CFDictionary) else{throw Issue("Ảnh")}
+                TileCache.images.setObject(im,forKey:url as NSURL,cost:im.bytesPerRow*im.height)
                 pic=im
             } catch {if !Task.isCancelled {failed=true}}
         }.onDisappear{pic=nil}
@@ -546,7 +556,11 @@ struct FriendRows:View {
             let name=account.names[id] ?? "Bạn …"+String(id.suffix(5))
             Button {select(id)} label:{
                 HStack(spacing:14) {
-                    Text(String(name.prefix(1))).font(.title2).frame(width:48,height:48).background(pink.opacity(0.18),in:Circle())
+                    if let avatar=account.avatars[id] {
+                        HistoryTile(photo:avatar).frame(width:48,height:48).clipShape(Circle())
+                    } else {
+                        Text(String(name.prefix(1))).font(.title2).frame(width:48,height:48).background(pink.opacity(0.18),in:Circle())
+                    }
                     Text(name).font(.title3.bold())
                     Spacer()
                     Image(systemName:"chevron.right").foregroundStyle(.secondary)
