@@ -43,8 +43,12 @@ enum Publish {
         else {detail="Tải ảnh không thành công."}
         throw Issue("Firebase · "+stage+" (HTTP "+String(status)+"). "+detail)
     }
-    static func upload(_ data:Data,uid:String,token:String,transport:Transport=send) async throws -> String {
-        let name="users/"+uid+"/moments/thumbnails/"+String(UUID().uuidString.replacingOccurrences(of:"-",with:"").prefix(20))+".webp"
+    static func upload(_ data:Data,uid:String,token:String,movie:Bool=false,transport:Transport=send) async throws -> String {
+        let mime=movie ? "video/mp4":"image/webp"
+        let bucket=movie ? "locket-video":"locket-img"
+        let storage="https://firebasestorage.googleapis.com/v0/b/"+bucket+"/o"
+        let folder=movie ? "videos":"thumbnails"
+        let name="users/"+uid+"/moments/"+folder+"/"+String(UUID().uuidString.replacingOccurrences(of:"-",with:"").prefix(20))+(movie ? ".mp4":".webp")
         let path=name.addingPercentEncoding(withAllowedCharacters:CharacterSet.alphanumerics.union(CharacterSet(charactersIn:"-._")))!
         var r=URLRequest(url:URL(string:storage+"?name="+path+"&uploadType=resumable")!)
         r.httpMethod="POST"
@@ -52,37 +56,38 @@ enum Publish {
         r.setValue("application/json",forHTTPHeaderField:"Content-Type")
         r.setValue("start",forHTTPHeaderField:"X-Goog-Upload-Command")
         r.setValue("resumable",forHTTPHeaderField:"X-Goog-Upload-Protocol")
-        r.setValue("image/webp",forHTTPHeaderField:"X-Goog-Upload-Header-Content-Type")
+        r.setValue(mime,forHTTPHeaderField:"X-Goog-Upload-Header-Content-Type")
         r.setValue(String(data.count),forHTTPHeaderField:"X-Goog-Upload-Header-Content-Length")
-        r.httpBody=try JSONSerialization.data(withJSONObject:["contentType":"image/webp","name":name])
+        r.httpBody=try JSONSerialization.data(withJSONObject:["contentType":mime,"name":name])
         let (reply,start)=try await transport(r)
         try check(start,reply,stage:"Khởi tạo")
         guard let raw=start.value(forHTTPHeaderField:"X-Goog-Upload-URL"),let u=URL(string:raw),
               u.scheme=="https",u.host=="firebasestorage.googleapis.com",u.user==nil,u.password==nil,
-              u.port==nil || u.port==443,u.path=="/v0/b/locket-img/o" else {throw Issue("Địa chỉ tải ảnh không hợp lệ.")}
+              u.port==nil || u.port==443,u.path=="/v0/b/"+bucket+"/o" else {throw Issue("Địa chỉ tải ảnh không hợp lệ.")}
         var upload=URLRequest(url:u)
         upload.httpMethod="POST"
         upload.setValue("Firebase "+token,forHTTPHeaderField:"Authorization")
         upload.setValue("upload, finalize",forHTTPHeaderField:"X-Goog-Upload-Command")
         upload.setValue("0",forHTTPHeaderField:"X-Goog-Upload-Offset")
-        upload.setValue("image/webp",forHTTPHeaderField:"Content-Type")
+        upload.setValue(mime,forHTTPHeaderField:"Content-Type")
         upload.httpBody=data
         let (bytes,end)=try await transport(upload)
-        try check(end,bytes,stage:"Gửi ảnh")
+        try check(end,bytes,stage:movie ? "Gửi video":"Gửi ảnh")
         guard let info=try? JSONSerialization.jsonObject(with:bytes) as? Object,
               info["name"] as? String==name,let tokens=info["downloadTokens"] as? String,
               let key=tokens.split(separator:",").first,let escaped=String(key).addingPercentEncoding(withAllowedCharacters:.alphanumerics)
         else {throw Issue("Không xác nhận được ảnh đã tải lên (HTTP "+String(end.statusCode)+").")}
         return storage+"/"+path+"?alt=media&token="+escaped
     }
-    static func payload(url:String,bytes:Data,caption:String)->Object {
+    static func payload(url:String,bytes:Data,caption:String,videoURL:String?=nil)->Object {
         let digest=Insecure.MD5.hash(data:bytes).map{String(format:"%02x",$0)}.joined()
         var overlays=[Object]()
         if !caption.isEmpty {
             let details:Object=["type":"standard","text":caption,"text_color":"#FFFFFFE6","max_lines":4,"background":["material_blur":"regular","colors":[String]()] as Object]
             overlays.append(["overlay_id":"caption:standard","overlay_type":"caption","alt_text":caption,"data":details])
         }
-        let data:Object=["thumbnail_url":url,"md5":digest,"recipients":[String](),"overlays":overlays,"analytics":Object()]
+        var data:Object=["thumbnail_url":url,"md5":digest,"recipients":[String](),"overlays":overlays,"analytics":Object()]
+        if let videoURL {data["video_url"]=videoURL;data["is_video"]=true}
         return ["data":data]
     }
     static func confirmed(_ result:Object)->Bool {
@@ -100,12 +105,13 @@ enum Publish {
 struct PostReceipt {
     let owner:String
     let filename:String
+    var videoName:String?=nil
     static func filename(_ url:URL)->String {
         let path=url.path(percentEncoded:true)
         return (path.removingPercentEncoding ?? path).components(separatedBy:"/").last ?? ""
     }
     func matches(_ photo:RemotePhoto)->Bool {
-        !filename.isEmpty && !owner.isEmpty && photo.author==owner && Self.filename(photo.url)==filename
+        !filename.isEmpty && !owner.isEmpty && photo.author==owner && Self.filename(photo.url)==filename && (videoName==nil || photo.video.map(Self.filename)==videoName)
     }
     func verify(delays:[UInt64]=[0,1,3],read:() async throws -> [RemotePhoto]) async throws -> RemotePhoto? {
         for seconds in delays {

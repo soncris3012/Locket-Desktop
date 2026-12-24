@@ -1,17 +1,22 @@
-const storage='https://firebasestorage.googleapis.com/v0/b/locket-img/o'
+const imageStorage='https://firebasestorage.googleapis.com/v0/b/locket-img/o'
 const options={method:'POST',credentials:'omit',cache:'no-store',redirect:'error'}
 export async function upload(blob,{localId,idToken}){
- const name='users/'+localId+'/moments/thumbnails/'+crypto.randomUUID().replaceAll('-','').slice(0,20)+'.webp'
+ const movie=blob.type==='video/mp4'
+ if(movie&&(!blob.size||blob.size>10000000))throw Error('Video MP4 tối đa 10 MB.')
+ const mime=movie?'video/mp4':'image/webp'
+ const storage=movie?'https://firebasestorage.googleapis.com/v0/b/locket-video/o':imageStorage
+ const name='users/'+localId+'/moments/'+(movie?'videos/':'thumbnails/')+crypto.randomUUID().replaceAll('-','').slice(0,20)+(movie?'.mp4':'.webp')
  const boundary=crypto.randomUUID()
  const start='--'+boundary+'\r\nContent-Type: '
- const body=new Blob([start+'application/json; charset=utf-8\r\n\r\n',JSON.stringify({name,contentType:'image/webp'}),'\r\n'+start+'image/webp\r\n\r\n',blob,'\r\n--'+boundary+'--'])
+ const body=new Blob([start+'application/json; charset=utf-8\r\n\r\n',JSON.stringify({name,contentType:mime}),'\r\n'+start+mime+'\r\n\r\n',blob,'\r\n--'+boundary+'--'])
  const path=encodeURIComponent(name)
  const r=await fetch(storage+'?name='+path,{...options,signal:AbortSignal.timeout(45000),body,headers:{
   Authorization:'Firebase '+idToken,'Content-Type':'multipart/related; boundary='+boundary,'X-Goog-Upload-Protocol':'multipart'
  }})
- if(!r.ok)throw Error('Firebase từ chối tải ảnh ('+r.status+').')
+ if(!r.ok)throw Error('Firebase từ chối tải tệp ('+r.status+').')
  const info=await r.json(),key=info.downloadTokens?.split(',')[0]
- if(info.name!==name||!key||!info.md5Hash)throw Error('Firebase chưa xác nhận tệp ảnh.')
+ if(info.name!==name||!key||(!movie&&!info.md5Hash))throw Error('Firebase chưa xác nhận tệp.')
+ if(movie)return {video_url:storage+'/'+path+'?alt=media&token='+encodeURIComponent(key),is_video:true}
  const md5=Array.from(atob(info.md5Hash),c=>c.charCodeAt(0).toString(16).padStart(2,'0')).join('')
  if(md5.length!==32)throw Error('Mã kiểm tra ảnh không hợp lệ.')
  return {thumbnail_url:storage+'/'+path+'?alt=media&token='+encodeURIComponent(key),md5}
@@ -29,6 +34,8 @@ export function matches(items,image,uid){
  const filename=url=>decodeURIComponent(new URL(url).pathname).split('/').pop()
  return items.some(d=>{
   const m=d.moment||d
-  try{return (!m.user||m.user===uid)&&filename(m.thumbnail_url||m.thumbnailUrl)===filename(image.thumbnail_url)}catch{return false}
+  try{
+   if(image.video_url&&((m.user?.uid??m.user)!==uid||filename(m.video_url||m.videoUrl)!==filename(image.video_url)))return false
+   return (!m.user||(m.user?.uid??m.user)===uid)&&filename(m.thumbnail_url||m.thumbnailUrl)===filename(image.thumbnail_url)}catch{return false}
  })
 }

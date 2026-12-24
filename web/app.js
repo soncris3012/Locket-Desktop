@@ -350,11 +350,24 @@ $('cloud').onsubmit=async e=>{
  }catch(err){out.textContent=explain(err)}
 }
 
-import {upload,publish,matches} from './publish.js'
+import {upload,publish,matches} from './publish.js?v=117'
 const video=document.querySelector('#studio video'),canvas=document.querySelector('#studio canvas')
 const feedback=$('feedback'),ctx=canvas.getContext('2d')
 let generation=0,facing='user',pending=null,sending=false
+const clipPreview=$('clipPreview')
+let clipFile=null
+function discardClip(){
+ if(clipPreview.src){
+  clipPreview.pause()
+  URL.revokeObjectURL(clipPreview.src)
+  clipPreview.removeAttribute('src')
+  clipPreview.load()
+ }
+ clipPreview.hidden=true
+ clipFile=null
+}
 function stopCamera(){
+ if(!clipPreview.hidden)clipPreview.pause()
  generation++
  video.srcObject?.getTracks().forEach(t=>t.stop())
  video.srcObject=null
@@ -425,6 +438,31 @@ $('file').onchange=async e=>{
  if(!file)return
  e.target.value=''
  stopCamera()
+ clearDraft()
+ if(file.type.startsWith('video/')||/\.mp4$/i.test(file.name)){
+  if(!/\.mp4$/i.test(file.name)||!file.size||file.size>10000000){
+   feedback.textContent='Chọn video MP4 tối đa 10 MB.';return
+  }
+  const seq=generation
+  feedback.textContent='Đang chuẩn bị video…'
+  $('start').hidden=true
+  try{
+   await new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>reject(Error('Không đọc được video.')),15000)
+    clipPreview.onloadeddata=()=>{clearTimeout(timer);resolve()}
+    clipPreview.onerror=()=>{clearTimeout(timer);reject(Error('Không phát được MP4 này. Hãy thử H.264.'))}
+    clipPreview.preload='auto'
+    clipPreview.src=URL.createObjectURL(file)
+   })
+   if(seq!==generation)return
+   if(!(clipPreview.duration>0&&clipPreview.duration<=10&&clipPreview.videoWidth))throw Error('Chọn video MP4 tối đa 10 giây.')
+   crop(clipPreview,clipPreview.videoWidth,clipPreview.videoHeight,false)
+   clipFile=file.slice(0,file.size,'video/mp4')
+   clipPreview.hidden=false
+   feedback.textContent='MP4 · '+clipPreview.duration.toFixed(1)+' giây · Gửi tệp gốc kèm âm thanh và siêu dữ liệu nếu có.'
+  }catch(err){if(seq===generation){clearDraft();feedback.textContent=explain(err)}}
+  return
+ }
  const seq=generation,img=new Image()
  img.src=URL.createObjectURL(file)
  try{
@@ -434,6 +472,7 @@ $('file').onchange=async e=>{
  finally{URL.revokeObjectURL(img.src)}
 }
 function clearDraft(){
+ discardClip()
  pending=null
  canvas.hidden=$('draft').hidden=$('reset').hidden=$('check').hidden=$('done').hidden=true
  canvas.width=1
@@ -475,14 +514,22 @@ async function verify(){
 }
 $('check').onclick=async()=>{lock(true);try{await verify()}finally{lock(false)}}
 $('send').onclick=async()=>{
- if(sending||pending||canvas.hidden||!confirm('Đăng ảnh này cho tất cả bạn bè trên Locket?'))return
+ if(sending||pending||canvas.hidden||!confirm(clipFile?'Đăng video gốc, gồm cả âm thanh nếu có, cho tất cả bạn bè trên Locket?':'Đăng ảnh này cho tất cả bạn bè trên Locket?'))return
  generation++
  lock(true)
  try{
-  feedback.textContent='Đang tải ảnh lên Firebase…'
-  pending=await upload(await webp(),session)
+  const owner=session.localId,clip=clipFile
+  if(clip)clipPreview.pause()
+  const cover=await webp()
+  if(session?.localId!==owner)return
+  feedback.textContent=clip?'Đang tải video…':'Đang tải ảnh lên Firebase…'
+  const movie=clip?await upload(clip,session):{}
+  if(session?.localId!==owner)return
+  const thumbnail=await upload(cover,session)
+  if(session?.localId!==owner)return
+  pending={...thumbnail,...movie}
   feedback.textContent='Đang đăng lên Locket…'
-  if(await publish(pending,$('caption').value.trim(),session.idToken).catch(()=>false))complete()
+  if(await publish(pending,$('caption').value.trim(),session.idToken).catch(()=>false)&&!clip)complete()
   else await verify()
  }catch(e){feedback.textContent=explain(e)}
  finally{lock(false)}

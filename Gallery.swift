@@ -48,6 +48,7 @@ struct Gallery: View {
                 Menu {
                     Button("Ảnh của tôi"){choose(account.me)}
                     Button("Mở thư mục ảnh"){NSWorkspace.shared.open(db.root)}
+                    Link("Locket Gold · App Store",destination:URL(string:"https://apps.apple.com/vn/app/locket-widget/id1600525061")!)
                     Button("Đăng xuất"){account.logout()}
                 } label:{
                     if let avatar=account.avatars[account.me] {HistoryTile(photo:avatar).frame(width:42,height:42).clipShape(Circle())}

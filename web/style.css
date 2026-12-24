@@ -148,3 +148,4 @@ body:has(#privacy:not([hidden])) #login{padding-bottom:260px}
 .gridEnd{min-height:1px;text-align:center;color:#ddd;font-size:14px}
 .gridEnd:not(:empty){padding:18px 12px}
 .gridEnd button{margin-left:12px}
+.gold{display:block;color:#ffda65;margin:16px 0;text-decoration:none;font-weight:700}#studio .frame #clipPreview{object-fit:contain;background:black;z-index:2}

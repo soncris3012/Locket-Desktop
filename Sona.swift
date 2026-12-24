@@ -32,6 +32,10 @@ struct Home: View {
     @State var tab = 3
     @State private var openLatest=false
     @State var pending: CGImage?
+    @State private var clip:Data?
+    @State private var draftPlayer:AVPlayer?
+    @State private var preparing=false
+    func clearClip(){draftPlayer?.pause();draftPlayer=nil;clip=nil}
     @State var caption = ""
     @State var reviewPost=false
     @State var sending=false
@@ -83,25 +87,26 @@ struct Home: View {
                 }
             }
         }
-        .disabled(sending)
+        .disabled(sending || preparing)
         .sheet(isPresented:$reviewPost) {
             if let image=pending {
                 VStack(spacing:16) {
-                    Text("Đăng lên Locket").font(.title2.bold())
+                    Text(clip==nil ? "Đăng lên Locket":"Đăng video gốc").font(.title2.bold())
                     Image(decorative:image,scale:1).resizable().scaledToFill().frame(width:270,height:270).clipped().clipShape(RoundedRectangle(cornerRadius:32))
+                    if clip != nil {Text("Gửi tệp gốc, gồm âm thanh và siêu dữ liệu nếu có.").font(.caption).multilineTextAlignment(.center)}
                     if !caption.isEmpty {Text(caption).lineLimit(4)}
                     Label("Tất cả bạn bè trên Locket",systemImage:"person.2.fill").foregroundStyle(.yellow)
                     HStack {
                         Button("Hủy"){reviewPost=false}.keyboardShortcut(.cancelAction)
                         Button("Đăng cho tất cả bạn bè") {
                             guard !sending else{return}
-                            let owner=account.me, text=caption
+                            let owner=account.me, text=caption, movie=clip
                             sending=true;reviewPost=false
                             Task { @MainActor in
                                 defer {sending=false}
                                 do {
-                                    try await account.publish(image,caption:text,owner:owner)
-                                    pending=nil;caption="";tab=3
+                                    try await account.publish(image,caption:text,owner:owner,clip:movie)
+                                    clearClip();pending=nil;caption="";tab=3
                                     db.error="Locket đã xác nhận bài đăng."
                                 } catch {db.error=error.localizedDescription}
                             }
@@ -132,7 +137,7 @@ struct Home: View {
             stop()
         }
         .onChange(of:account.signed) {
-            if !account.signed {reviewPost=false;chatMode=0;tab=3}
+            if !account.signed {clearClip();pending=nil;caption="";reviewPost=false;chatMode=0;tab=3}
         }
         .onDisappear { stop() }
         .sheet(isPresented:Binding(get:{!list.isEmpty},set:{if !$0 {list=[];playing=false}})) { viewer }
@@ -149,25 +154,49 @@ struct Home: View {
                 if tab != 2 {
                     Menu {
                         Text("Sona • Dữ liệu trên máy")
-                        Button("Nhập ảnh…"){pick()}
+                        Button("Nhập ảnh hoặc video…"){pick()}
                     } label:{Text("S").font(.title3.bold()).frame(width:42,height:42).background(pink.opacity(0.35),in:Circle())}.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                 }
             }
         }.frame(height:46)
     }
-    func stop() {countdown?.cancel();seconds=0;cam.stop()}
+    func stop() {draftPlayer?.pause();countdown?.cancel();seconds=0;cam.stop()}
     func pick() {
         stop()
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.image]
+        panel.allowedContentTypes = [.image,.mpeg4Movie]
         if panel.runModal() == .OK, let url = panel.url {
+            if url.pathExtension.lowercased()=="mp4" {
+                preparing=true
+                Task { @MainActor in
+                    defer{preparing=false}
+                    do {
+                        let size=try url.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
+                        guard size>0,size<=10_000_000 else{throw Issue("Video MP4 tối đa 10 MB.")}
+                        let asset=AVURLAsset(url:url)
+                        let duration=try await asset.load(.duration).seconds
+                        guard duration>0,duration<=10,try await asset.load(.isPlayable) else{throw Issue("Chọn video MP4 phát được, tối đa 10 giây.")}
+                        let generator=AVAssetImageGenerator(asset:asset)
+                        generator.appliesPreferredTrackTransform=true
+                        generator.maximumSize=CGSize(width:1080,height:1080)
+                        let (image,_)=try await generator.image(at:.zero)
+                        let bytes=try Data(contentsOf:url)
+                        guard bytes.count==size else{throw Issue("Tệp đã thay đổi.")}
+                        clearClip();clip=bytes;draftPlayer=AVPlayer(playerItem:AVPlayerItem(asset:asset))
+                        account.receipt=nil;pending=image;caption="";tab=1
+                    }catch{db.error=error.localizedDescription}
+                }
+                return
+            }
             guard let image = Store.load(url) else {db.error="Không đọc được ảnh.";return}
+            clearClip()
             account.receipt=nil;pending=image;caption="";tab=1
         }
     }
     func shutter() {
+        if clip != nil {draftPlayer?.pause();if account.receipt==nil && account.signed {reviewPost=true};return}
         if let pending {
-            do {try db.add(pending,caption:caption); account.receipt=nil;self.pending=nil;caption="";month=Date();localCalendar=true;tab=0} catch {db.error=error.localizedDescription}
+            do {try db.add(pending,caption:caption); account.receipt=nil;clearClip();self.pending=nil;caption="";month=Date();localCalendar=true;tab=0} catch {db.error=error.localizedDescription}
         } else if cam.frame == nil {cam.start()}
         else if seconds>0 {countdown?.cancel();seconds=0}
         else {
@@ -184,7 +213,7 @@ struct Home: View {
                 let side = min(g.size.width,g.size.height)
                 ZStack {
                     Color.black.opacity(0.28)
-                    if let image = pending ?? cam.frame {
+                    if let draftPlayer {MovieSurface(player:draftPlayer)} else if let image = pending ?? cam.frame {
                         Image(decorative:image,scale:1).resizable().scaledToFit()
                     } else {
                         VStack(spacing:17) {
@@ -192,7 +221,7 @@ struct Home: View {
                             Text("Khoảnh khắc của bạn").font(.title.bold())
                             if !cam.status.isEmpty {Text(cam.status).multilineTextAlignment(.center)}
                             Button("Mở camera"){cam.start()}.pill(.white).foregroundStyle(.black)
-                            Button("Chọn ảnh từ Mac"){pick()}.foregroundStyle(pink)
+                            Button("Chọn ảnh hoặc video MP4"){pick()}.foregroundStyle(pink)
                         }.padding()
                     }
                     if seconds>0 {Text(String(seconds)).font(.system(size:80)).shadow(radius:8)}
@@ -207,14 +236,14 @@ struct Home: View {
             }
             if pending != nil && account.receipt == nil {TextField("Thêm chú thích…",text:$caption).textFieldStyle(.plain).pill()}
             HStack {
-                Button {pick()} label:{Image(systemName:"photo.on.rectangle.angled").font(.title).frame(width:62,height:50)}.help("Chọn ảnh")
+                Button {pick()} label:{Image(systemName:"photo.on.rectangle.angled").font(.title).frame(width:62,height:50)}.help("Chọn ảnh hoặc MP4 · 10 giây, 10 MB")
                 Spacer()
                 Button(action:shutter) {
                     Circle().fill(.white).frame(width:67,height:67).padding(6).overlay(Circle().stroke(pink,lineWidth:4))
                         .overlay(Image(systemName:pending == nil ? (seconds>0 ? "xmark":"camera.fill"):"checkmark").font(.title).foregroundStyle(.purple))
                 }.help(pending == nil ? "Mở camera hoặc chụp":"Lưu ảnh")
                 Spacer()
-                Button {stop();account.receipt=nil;pending=nil;caption=""} label:{Image(systemName:"xmark.circle").font(.title).frame(width:62,height:50)}.disabled(pending == nil && cam.frame == nil && cam.status.isEmpty).help("Hủy ảnh và tắt camera")
+                Button {stop();account.receipt=nil;clearClip();pending=nil;caption=""} label:{Image(systemName:"xmark.circle").font(.title).frame(width:62,height:50)}.disabled(pending == nil && cam.frame == nil && cam.status.isEmpty).help("Hủy ảnh và tắt camera")
             }.padding(.horizontal,24)
             if pending != nil && account.receipt != nil {
                 HStack {
@@ -224,17 +253,17 @@ struct Home: View {
                             defer {sending=false}
                             do {
                                 try await account.checkPost()
-                                pending=nil;caption="";tab=3;db.error="Đã tìm thấy ảnh trong lịch sử Locket."
+                                clearClip();pending=nil;caption="";tab=3;db.error="Đã tìm thấy bài trong lịch sử Locket."
                             } catch {db.error=error.localizedDescription}
                         }
                     }.pill(.yellow).foregroundStyle(.black)
-                    Button("Đã thấy trên iPhone"){account.receipt=nil;pending=nil;caption="";tab=3}.pill()
+                    Button("Đã thấy trên iPhone"){account.receipt=nil;clearClip();pending=nil;caption="";tab=3}.pill()
                 }
             } else if pending != nil {
                 HStack {
-                    Button("Lưu trên Mac",action:shutter).pill()
+                    if clip==nil {Button("Lưu trên Mac",action:shutter).pill()}
                     Button {
-                        if account.signed {reviewPost=true} else {tab=3}
+                        if account.signed {draftPlayer?.pause();reviewPost=true} else {tab=3}
                     } label:{
                         Label(sending ? "Đang gửi…" : (account.signed ? "Đăng lên Locket":"Đăng nhập Locket"),systemImage:"paperplane.fill").pill(.yellow).foregroundStyle(.black)
                     }
@@ -390,7 +419,7 @@ struct LocketView:View {
                 if account.signed {
                     Button {work=Task{await account.update()}} label:{Image(systemName:"arrow.clockwise").pill()}.disabled(account.busy).help("Đồng bộ ngay")
                     Button("Đăng xuất"){work?.cancel();account.logout();author="";selection=nil;email="";people=false}.pill()
-                } else {Text("Sona 1.16").foregroundStyle(.secondary)}
+                } else {Text("Sona 1.17").foregroundStyle(.secondary)}
             }
             if !account.message.isEmpty {Text(account.message).foregroundStyle(.orange).textSelection(.enabled).fixedSize(horizontal:false,vertical:true)}
             if !account.signed {

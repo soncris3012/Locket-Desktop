@@ -18,6 +18,24 @@ import AppKit
             return (try JSONSerialization.data(withJSONObject:["downloadTokens":"example","name":name]),HTTPURLResponse(url:req.url!,statusCode:200,httpVersion:nil,headerFields:nil)!)
         }
         precondition(n==2 && url.hasSuffix("token=example"))
+        var movieName=""
+        let clip=Data([1,2,3])
+        let movie=try await Publish.upload(clip,uid:"test",token:"dummy",movie:true){req in
+            precondition(req.url!.path=="/v0/b/locket-video/o")
+            if movieName.isEmpty {
+                movieName=(try JSONSerialization.jsonObject(with:req.httpBody!) as! Object)["name"] as! String
+                precondition(movieName.hasSuffix(".mp4") && movieName.hasPrefix("users/test/moments/videos/"))
+                return (Data(),HTTPURLResponse(url:req.url!,statusCode:200,httpVersion:nil,headerFields:["X-Goog-Upload-URL":"https://firebasestorage.googleapis.com/v0/b/locket-video/o?upload_id=test"])!)
+            }
+            precondition(req.httpBody==clip && req.value(forHTTPHeaderField:"Content-Type")=="video/mp4")
+            return (try JSONSerialization.data(withJSONObject:["downloadTokens":"example","name":movieName]),HTTPURLResponse(url:req.url!,statusCode:200,httpVersion:nil,headerFields:nil)!)
+        }
+        let data=Publish.payload(url:url,bytes:bytes,caption:"Test",videoURL:movie)["data"] as! Object
+        precondition(data["video_url"] as? String==movie && data["thumbnail_url"] as? String==url)
+        let proof=PostReceipt(owner:"test",filename:PostReceipt.filename(URL(string:url)!),videoName:PostReceipt.filename(URL(string:movie)!))
+        precondition(proof.matches(RemotePhoto(["user":"test","thumbnail_url":url,"video_url":movie])!))
+        precondition(!proof.matches(RemotePhoto(["user":"test","thumbnail_url":url])!))
+        print("PASS MP4 upload, payload and video receipt")
         let payload=Publish.payload(url:url,bytes:bytes,caption:"Ảnh thử")["data"] as! Object
         precondition((payload["recipients"] as! [String]).isEmpty && (payload["overlays"] as! [Object]).count==1)
         precondition(!Publish.confirmed([:]) && !Publish.confirmed(["result":["status":403]]) && Publish.confirmed(["result":["status":200]]))
