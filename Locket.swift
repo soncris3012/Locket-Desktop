@@ -51,7 +51,7 @@ enum Network {
         guard let u=URL(string:url),u.scheme=="https",let host=u.host,
               ["locket-4252a.firebaseapp.com","identitytoolkit.googleapis.com","firestore.googleapis.com","api.locketcamera.com"].contains(host)
         else {throw Issue("Địa chỉ dịch vụ không hợp lệ.")}
-        var r=URLRequest(url:u)
+        var r=URLRequest(url:u, cachePolicy:.reloadIgnoringLocalCacheData)
         if let token {
             guard ["firestore.googleapis.com","api.locketcamera.com"].contains(host) else {throw Issue("Sai máy chủ.")}
             r.setValue("Bearer "+token,forHTTPHeaderField:"Authorization")
@@ -273,7 +273,7 @@ struct RemotePhoto:Identifiable {
         let cleared=ticket==nil || LoginTicket.remove()
         ticket=nil;renewing=false
         receipt=nil;dates=[:];known=[];friendError="";friendsReady=false;loadingFriends=false
-        progress="";historyDone=false;historyError="";cursor=nil;pages=[];skipped=0
+        retryAfter = .distantPast;delay=5;progress="";historyDone=false;historyError="";cursor=nil;pages=[];skipped=0
         generation=UUID()
         signed=false;busy=false;message="";photos=[];avatars=[:];names=[:];contacts=[];last=nil;feedOK=false
         expiryTask?.cancel();expiryTask=nil;uid="";token="";expiry = .distantPast
@@ -299,6 +299,43 @@ struct RemotePhoto:Identifiable {
             await update()
             if !saved && generation==g {message="Không lưu được phiên vào Keychain."}
         } catch {if generation==g {message=error.localizedDescription;busy=false}}
+    }
+    private var polling: UUID?
+    private var retryAfter = Date.distantPast
+    private var delay = 5
+    func pollRecent() async {
+        let g=generation
+        guard signed, polling != g, Date() >= retryAfter, Date()<expiry else{return}
+        polling=g
+        defer {if polling==g {polling=nil}}
+        let base="https://firestore.googleapis.com/v1/projects/locket-4252a/databases/locket/documents/history/"+uid+"/entries?pageSize=12&orderBy=date%20desc"
+        do {
+            var cursor:String?
+            let hadHistory = !photos.isEmpty
+            var incoming=[RemotePhoto]()
+            var visited=Set<String>()
+            repeat {
+                let result=try await Network.json(History.page(base,cursor),token:token)
+                guard g==generation,!Task.isCancelled else{return}
+                let docs=result["documents"] as? [Object] ?? []
+                let recent=docs.compactMap(History.entry)
+                let overlap=recent.contains{known.contains($0.id)}
+                incoming.append(contentsOf:recent)
+                guard hadHistory,!overlap,!recent.isEmpty,let n=result["nextPageToken"] as? String,!n.isEmpty,visited.insert(n).inserted else{break}
+                cursor=n
+            } while true
+            if incoming.contains(where:{!known.contains($0.id)}) {
+                index(incoming)
+                photos=History.merge(photos,incoming)
+                last=Date()
+            }
+            delay=5
+            retryAfter=Date().addingTimeInterval(1)
+        } catch {
+            guard g==generation else{return}
+            delay=min(120,delay*2)
+            retryAfter=Date().addingTimeInterval(Double(delay))
+        }
     }
     func update() async {
         guard signed,!busy else{return}

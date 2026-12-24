@@ -5,6 +5,7 @@ export SWIFT_MODULECACHE_PATH="${TMPDIR:-/tmp}/sona-cache"
 a=stage/Sona.app
 mkdir -p "$a/Contents/MacOS" "$a/Contents/Resources" Icon.iconset
 cp Info.plist "$a/Contents/"
+cp Looks/*.png "$a/Contents/Resources/"
 source flags.sh
 cp "$webp/COPYING" "$a/Contents/Resources/WebP-LICENSE.txt"
 swiftc "${flags[@]}" -module-cache-path "$SWIFT_MODULECACHE_PATH" Store.swift History.swift Publish.swift Locket.swift Playback.swift Gallery.swift Sona.swift -o "$a/Contents/MacOS/Sona"

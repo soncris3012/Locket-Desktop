@@ -23,6 +23,9 @@ struct Thumb: View {
     }
 }
 struct Home: View {
+    @AppStorage("cameraStyle") var style=0
+    @AppStorage("appLook") var icon = -1
+    @State var customizing=false
     @Environment(\.scenePhase) var phase
     @StateObject var db = Store()
     @StateObject var cam = Camera()
@@ -51,7 +54,7 @@ struct Home: View {
     var photos: [Moment] { db.records.photos }
     var body: some View {
         ZStack {
-            LinearGradient(colors:tab == 1 ? [Color(red:0.34,green:0.21,blue:0.44),Color(red:0.19,green:0.055,blue:0.25)] : [Color(red:0.14,green:0.085,blue:0.07),Color(red:0.22,green:0.13,blue:0.15)],startPoint:.topLeading,endPoint:.bottomTrailing).ignoresSafeArea()
+            LinearGradient(colors:tab == 1 ? Array(palettes[style].prefix(2)) : [Color(red:0.14,green:0.085,blue:0.07),Color(red:0.22,green:0.13,blue:0.15)],startPoint:.topLeading,endPoint:.bottomTrailing).ignoresSafeArea()
             if account.signed && tab == 3 {
                 Gallery(account:account,db:db,tab:$tab,openLatest:$openLatest)
             } else {
@@ -115,8 +118,15 @@ struct Home: View {
                 }.padding(24).frame(width:370)
             }
         }
-        .task {await account.restore()}
-        .onChange(of:phase){if phase == .active {Task{await account.resumeSession()}}}
+        .sheet(isPresented:$customizing){LooksPanel()}
+        .task {if icon>=0 {NSApp.applicationIconImage=NSImage(named:"look\(icon)")};await account.restore()}
+        .onChange(of:phase){if phase == .active {Task{await account.resumeSession();await account.pollRecent()}}}
+        .task(id:phase) {
+            while !Task.isCancelled && phase == .active {
+                do {try await Task.sleep(for:.seconds(5))} catch{return}
+                await account.pollRecent()
+            }
+        }
         .task(id:account.signed) {
             while account.signed && !Task.isCancelled {
                 do {try await Task.sleep(for:.seconds(90))} catch{return}
@@ -153,7 +163,7 @@ struct Home: View {
                 Spacer()
                 if tab != 2 {
                     AccountMenu(avatar:account.avatars[account.me]) {
-                        Text("Sona • Dữ liệu trên máy")
+                        Button("Giao diện và biểu tượng"){customizing=true}
                         Button("Nhập ảnh hoặc video…"){pick()}
                     }
                 }
@@ -239,7 +249,7 @@ struct Home: View {
                 Button {pick()} label:{Image(systemName:"photo.on.rectangle.angled").font(.title).frame(width:62,height:50)}.help("Chọn ảnh hoặc MP4 · 10 giây, 10 MB")
                 Spacer()
                 Button(action:shutter) {
-                    Circle().fill(.white).frame(width:67,height:67).padding(6).overlay(Circle().stroke(pink,lineWidth:4))
+                    Circle().fill(.white).frame(width:67,height:67).padding(6).overlay(Circle().stroke(palettes[style][2],lineWidth:4))
                         .overlay(Image(systemName:pending == nil ? (seconds>0 ? "xmark":"camera.fill"):"checkmark").font(.title).foregroundStyle(.purple))
                 }.help(pending == nil ? "Mở camera hoặc chụp":"Lưu ảnh")
                 Spacer()
@@ -766,5 +776,55 @@ struct Inbox:View {
                 if !busy && NSApp.isActive {await load(more:false)}
             }
         }
+    }
+}
+
+let palettes:[[Color]] = [
+    [Color(red:0.38,green:0.23,blue:0.55),Color(red:0.23,green:0.09,blue:0.36),pink],
+    [Color(red:0.18,green:0.41,blue:0.45),Color(red:0.47,green:0.22,blue:0.36),Color(red:0.94,green:0.68,blue:1)],
+    [Color(red:0.58,green:0.28,blue:0.44),Color(red:0.38,green:0.15,blue:0.29),Color(red:1,green:0.52,blue:0.81)],
+    [Color(red:0.42,green:0.45,blue:0.47),Color(red:0.21,green:0.33,blue:0.39),Color(red:0.55,green:0.85,blue:1)]
+]
+struct LooksPanel:View {
+    @Environment(\.dismiss) var dismiss
+    @AppStorage("cameraStyle") var style=0
+    @AppStorage("appLook") var icon = -1
+    @State var draft=0
+    @State var choice = -1
+    var body:some View {
+        VStack(spacing:16) {
+            Text("Giao diện camera").font(.title2.bold())
+            HStack {
+                ForEach(0..<4,id:\.self){ i in
+                    Button {withAnimation{draft=i}} label:{
+                        VStack {
+                            Text("●  ▬  ●").opacity(0.4)
+                            Image(systemName:"photo.fill").font(.largeTitle)
+                            Circle().fill(.white).frame(width:18,height:18).padding(3).overlay(Circle().stroke(palettes[i][2],lineWidth:2))
+                            Text(["Tím","Cực quang","Hồng","Băng"][i])
+                        }.frame(width:84,height:124).background(LinearGradient(colors:Array(palettes[i].prefix(2)),startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:18)).overlay(RoundedRectangle(cornerRadius:18).stroke(draft==i ? .white:.clear,lineWidth:2))
+                    }.buttonStyle(.plain)
+                }
+            }
+            Text("Biểu tượng Dock").font(.title2.bold())
+            ScrollView {
+                LazyVGrid(columns:Array(repeating:GridItem(.flexible()),count:4),spacing:14){
+                    ForEach(-1..<35,id:\.self){ i in
+                        Button {choice=i} label:{
+                            VStack {
+                                Image(i<0 ? "Icon":"look\(i)").resizable().frame(width:70,height:70)
+                                Image(systemName:choice==i ? "checkmark.circle.fill":"circle").foregroundStyle(choice==i ? Color.yellow:Color.gray)
+                            }
+                        }.buttonStyle(.plain).accessibilityLabel(i<0 ? "Mặc định":"Biểu tượng \(i+1)")
+                    }
+                }
+            }
+            HStack {
+                Button("Hủy"){dismiss()}.keyboardShortcut(.cancelAction)
+                Button("Lưu"){style=draft;icon=choice;NSApp.applicationIconImage=choice<0 ? nil:NSImage(named:"look\(choice)");dismiss()}.keyboardShortcut(.defaultAction)
+            }
+        }.padding(20).frame(width:420,height:575)
+        .background(LinearGradient(colors:Array(palettes[draft].prefix(2)),startPoint:.topLeading,endPoint:.bottomTrailing))
+        .onAppear{draft=style;choice=icon}
     }
 }

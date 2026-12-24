@@ -25,6 +25,7 @@ struct Gallery: View {
     @ObservedObject var db: Store
     @Binding var tab: Int
     @Binding var openLatest:Bool
+    @State private var customizing=false
     @State private var forward=true
     func beginFeed(){
         guard openLatest,let first=items.first else{return}
@@ -40,8 +41,9 @@ struct Gallery: View {
         guard feed.indices.contains(target) else{return}
         forward=direction>0
         picture=nil
-        withAnimation(.easeOut(duration:0.19)){selected=feed[target]}
+        withAnimation(.smooth(duration:0.26)){selected=feed[target]}
     }
+    @State private var newPhoto=false
     @State private var author = ""
     @State private var clips = false
     @State private var selected: RemotePhoto?
@@ -60,11 +62,15 @@ struct Gallery: View {
     var top: some View {
         ZStack {
             HStack {
-                Button {Task{await account.update()}} label:{
-                    Image(systemName:"megaphone.fill").frame(width:42,height:42).background(.thinMaterial,in:Circle())
-                }.help("Làm mới bảng tin").disabled(account.busy)
+                Button {
+                    if newPhoto,let first=items.first {picture=nil;forward=false;withAnimation(.smooth){selected=first};newPhoto=false}
+                    else {Task{await account.pollRecent();await account.update()}}
+                } label:{
+                    Image(systemName:newPhoto ? "arrow.up.circle.fill":"megaphone.fill").foregroundStyle(newPhoto ? Color.yellow:Color.white).frame(width:42,height:42).background(.thinMaterial,in:Circle())
+                }.help(newPhoto ? "Xem ảnh mới":"Làm mới bảng tin")
                 Spacer()
                 AccountMenu(avatar:account.avatars[account.me]) {
+                    Button("Giao diện và biểu tượng"){customizing=true}
                     Button("Ảnh của tôi"){choose(account.me)}
                     Button("Mở thư mục ảnh"){NSWorkspace.shared.open(db.root)}
                     Link("Locket Gold · App Store",destination:URL(string:"https://apps.apple.com/vn/app/locket-widget/id1600525061")!)
@@ -80,6 +86,7 @@ struct Gallery: View {
                 VStack {
                     TextField("Tìm bạn bè",text:$query)
                     Button("Mọi người"){choose("")}
+                    Button("Giao diện và biểu tượng"){customizing=true}
                     Button("Ảnh của tôi"){choose(account.me)}
                     ScrollView {FriendRows(account:account,query:query){choose($0)}}
                 }.padding().frame(width:300,height:390)
@@ -142,8 +149,13 @@ struct Gallery: View {
         }.frame(maxWidth:610,maxHeight:.infinity)
         .frame(maxWidth:.infinity,maxHeight:.infinity)
         .background(LinearGradient(colors:[Color(red:0.09,green:0.055,blue:0.05),Color(red:0.24,green:0.14,blue:0.07),Color(white:0.055)],startPoint:.top,endPoint:.bottom).ignoresSafeArea())
+        .sheet(isPresented:$customizing){LooksPanel()}
         .onAppear{beginFeed()}
-        .onChange(of:account.photos.first?.id){beginFeed()}
+        .onChange(of:account.photos.first?.id){
+            if selected != nil && selected?.id != items.first?.id && items.first?.id == account.photos.first?.id {newPhoto=true}
+            beginFeed()
+        }
+        .onChange(of:selected?.id){if selected==nil || selected?.id==items.first?.id {newPhoto=false}}
         .onDisappear{openLatest=false}
         .sheet(item:$details){p in MomentPanel(account:account,db:db,photo:p)}
     }
