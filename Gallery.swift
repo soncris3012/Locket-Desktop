@@ -105,7 +105,7 @@ struct Gallery: View {
                     Button {openLatest=false;picture=nil;selected=p} label:{HistoryTile(photo:p)}.help(account.names[p.author] ?? "Xem ảnh")
                 }
             }
-            if list.count>limit {Button("Xem thêm"){limit+=120}.pill().onAppear{limit+=120}}
+            if list.count>limit {Color.clear.frame(height:1).id(limit).onAppear{limit+=120}}
             Color.clear.frame(height:88)
         }.scrollIndicators(.hidden).id(author+String(clips))
     }
@@ -197,6 +197,8 @@ struct GalleryPost:View {
             }
         }.background {
             if draft.isEmpty && !sending { FeedWheel(action:advance) }
+        }.onAppear{
+            if let url=photo.video {playback.play(url)}
         }.task(id:retry){
             guard photo.video != photo.url else{return}
             failed=false
