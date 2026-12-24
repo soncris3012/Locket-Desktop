@@ -1,6 +1,25 @@
 import SwiftUI
 import AVKit
 
+// Keep the bitmap outside the native menu label, which uses the original image size.
+struct AccountMenu<Content:View>:View {
+    let avatar:RemotePhoto?
+    @ViewBuilder var content:()->Content
+    var body:some View {
+        ZStack {
+            Menu {content()} label:{Image(systemName:"person.crop.circle.fill").font(.system(size:36))}
+                .menuStyle(.borderlessButton).menuIndicator(.hidden)
+                .frame(width:42,height:42)
+                .accessibilityLabel("Tài khoản")
+            if let avatar {
+                HistoryTile(photo:avatar).id(avatar.url)
+                    .frame(width:42,height:42).background(Color(white:0.18))
+                    .clipShape(Circle()).allowsHitTesting(false).accessibilityHidden(true)
+            }
+        }.frame(width:42,height:42).clipped()
+    }
+}
+
 struct Gallery: View {
     @ObservedObject var account: Account
     @ObservedObject var db: Store
@@ -45,15 +64,12 @@ struct Gallery: View {
                     Image(systemName:"megaphone.fill").frame(width:42,height:42).background(.thinMaterial,in:Circle())
                 }.help("Làm mới bảng tin").disabled(account.busy)
                 Spacer()
-                Menu {
+                AccountMenu(avatar:account.avatars[account.me]) {
                     Button("Ảnh của tôi"){choose(account.me)}
                     Button("Mở thư mục ảnh"){NSWorkspace.shared.open(db.root)}
                     Link("Locket Gold · App Store",destination:URL(string:"https://apps.apple.com/vn/app/locket-widget/id1600525061")!)
                     Button("Đăng xuất"){account.logout()}
-                } label:{
-                    if let avatar=account.avatars[account.me] {HistoryTile(photo:avatar).frame(width:42,height:42).clipShape(Circle())}
-                    else {Image(systemName:"person.crop.circle.fill").font(.system(size:36))}
-                }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                }
             }
             Button {friends.toggle()} label:{
                 HStack{
@@ -68,7 +84,7 @@ struct Gallery: View {
                     ScrollView {FriendRows(account:account,query:query){choose($0)}}
                 }.padding().frame(width:300,height:390)
             }
-        }.padding(.horizontal,22).padding(.top,24).padding(.bottom,12)
+        }.frame(height:46).padding(.horizontal,22).padding(.top,24).padding(.bottom,12)
     }
     var dock: some View {
         ZStack {

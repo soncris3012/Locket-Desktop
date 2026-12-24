@@ -152,14 +152,10 @@ struct Home: View {
                 Button { NSWorkspace.shared.open(db.root) } label:{Image(systemName:"folder.fill").pill()}.help("Mở thư mục dữ liệu trên Mac")
                 Spacer()
                 if tab != 2 {
-                    Menu {
+                    AccountMenu(avatar:account.avatars[account.me]) {
                         Text("Sona • Dữ liệu trên máy")
                         Button("Nhập ảnh hoặc video…"){pick()}
-                    } label:{
-                        if let avatar=account.avatars[account.me] {
-                            HistoryTile(photo:avatar).frame(width:42,height:42).clipShape(Circle())
-                        } else {Image(systemName:"person.crop.circle.fill").font(.system(size:36))}
-                    }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                    }
                 }
             }
         }.frame(height:46)
