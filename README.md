@@ -1,6 +1,6 @@
-# Sona · Locket trên máy tính
+# Sona · Locket trên máy tính và Android
 
-[![Tải macOS](https://sona-moments.vercel.app/api/badge?os=mac)](https://github.com/soncris3012/Locket-Desktop/releases) [![Tải Windows](https://sona-moments.vercel.app/api/badge?os=win)](https://github.com/soncris3012/Locket-Desktop/releases)
+[![Tải macOS](https://sona-moments.vercel.app/api/badge?os=mac)](https://github.com/soncris3012/Locket-Desktop/releases) [![Tải Windows](https://sona-moments.vercel.app/api/badge?os=win)](https://github.com/soncris3012/Locket-Desktop/releases) [![Tải Android](https://sona-moments.vercel.app/api/badge?os=android)](https://github.com/soncris3012/Locket-Desktop/releases)
 
 Ứng dụng độc lập cho người dùng Locket. Dùng tài khoản của chính bạn để xem kỷ niệm, chụp và đăng ảnh, trò chuyện cá nhân. Dữ liệu hiển thị phụ thuộc vào quyền Locket cung cấp.
 
@@ -8,6 +8,7 @@
 | --- | --- | --- |
 | Web | [Mở Sona Web](https://sona-moments.vercel.app/) | Trình duyệt hiện đại |
 | Windows | [Tải Sona.exe](https://github.com/soncris3012/Locket-Desktop/releases/latest/download/Sona.exe) | Windows 10/11 x64, Internet |
+| [Android](https://github.com/soncris3012/Locket-Desktop/tree/android/android) | [Tải Sona.apk](https://github.com/soncris3012/Locket-Desktop/releases/latest/download/Sona.apk) | Android 8 trở lên, mở Sona Web qua trình duyệt |
 | Mac | [Tải Sona.dmg](https://github.com/soncris3012/Locket-Desktop/releases/latest/download/Sona.dmg) | macOS 26 trở lên, Apple Silicon |
 
 [Thông tin bản phát hành](https://github.com/soncris3012/Locket-Desktop/releases/latest) · [SHA-256](https://github.com/soncris3012/Locket-Desktop/releases/latest/download/SHA256SUMS)
