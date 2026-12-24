@@ -118,7 +118,12 @@ struct Home: View {
                 if phase == .active && (account.feedOK || account.historyDone) && account.historyError.isEmpty {await account.update()}
             }
         }
-        .onChange(of:tab) { stop() }
+        .onChange(of:tab) {
+            stop()
+            if tab==1 && phase == .active && pending==nil && AVCaptureDevice.authorizationStatus(for:.video) == .authorized {
+                cam.start()
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for:NSApplication.didResignActiveNotification)) { _ in stop() }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for:NSWorkspace.willSleepNotification)) { _ in
             stop()
@@ -385,7 +390,7 @@ struct LocketView:View {
                 if account.signed {
                     Button {work=Task{await account.update()}} label:{Image(systemName:"arrow.clockwise").pill()}.disabled(account.busy).help("Đồng bộ ngay")
                     Button("Đăng xuất"){work?.cancel();account.logout();author="";selection=nil;email="";people=false}.pill()
-                } else {Text("Sona 1.15.1").foregroundStyle(.secondary)}
+                } else {Text("Sona 1.16").foregroundStyle(.secondary)}
             }
             if !account.message.isEmpty {Text(account.message).foregroundStyle(.orange).textSelection(.enabled).fixedSize(horizontal:false,vertical:true)}
             if !account.signed {
@@ -490,7 +495,10 @@ struct MomentPanel:View {
                     ActivityButton(account:account,photo:photo){playback.stop()}
                 }
             }
-        }.padding(18).frame(width:380,height:540).onDisappear{playback.stop()}.onChange(of:photo.id){playback.stop()}
+        }.padding(18).frame(width:380,height:540).onDisappear{playback.stop()}.onChange(of:photo.id,initial:true){
+            playback.stop()
+            if let url=photo.video {playback.play(url)}
+        }
     }
 }
 
