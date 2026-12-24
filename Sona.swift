@@ -118,7 +118,7 @@ struct Home: View {
                 }.padding(24).frame(width:370)
             }
         }
-        .sheet(isPresented:$customizing){LooksPanel()}
+        .sheet(isPresented:$customizing){LooksPanel(photos:account.photos)}
         .task {if icon>=0 {NSApp.applicationIconImage=DockArt.image(icon)};await account.restore()}
         .onChange(of:phase){if phase == .active {Task{await account.resumeSession();await account.pollRecent()}}}
         .task(id:phase) {
@@ -783,9 +783,37 @@ let palettes:[[Color]] = [
     [Color(red:0.38,green:0.23,blue:0.55),Color(red:0.23,green:0.09,blue:0.36),pink],
     [Color(red:0.18,green:0.41,blue:0.45),Color(red:0.47,green:0.22,blue:0.36),Color(red:0.94,green:0.68,blue:1)],
     [Color(red:0.58,green:0.28,blue:0.44),Color(red:0.38,green:0.15,blue:0.29),Color(red:1,green:0.52,blue:0.81)],
-    [Color(red:0.42,green:0.45,blue:0.47),Color(red:0.21,green:0.33,blue:0.39),Color(red:0.55,green:0.85,blue:1)]
+    [Color(red:0.42,green:0.45,blue:0.47),Color(red:0.21,green:0.33,blue:0.39),Color(red:0.55,green:0.85,blue:1)],
+    [Color(red:0.1412,green:0.1412,blue:0.1412),Color(red:0.0902,green:0.0902,blue:0.0902),Color(red:1.0000,green:1.0000,blue:1.0000)],
+    [Color(red:0.0980,green:0.4275,blue:0.4392),Color(red:0.1137,green:0.2627,blue:0.4588),Color(red:0.0000,green:0.6039,blue:1.0000)],
+    [Color(red:0.2000,green:0.5490,blue:0.6510),Color(red:0.2510,green:0.5804,blue:0.4588),Color(red:0.5294,green:1.0000,blue:0.4000)],
+    [Color(red:0.4392,green:0.4157,blue:0.3725),Color(red:0.4510,green:0.3451,blue:0.1255),Color(red:1.0000,green:0.8078,blue:0.2941)],
+    [Color(red:0.4549,green:0.2627,blue:0.1843),Color(red:0.4588,green:0.2235,blue:0.2627),Color(red:1.0000,green:0.3216,blue:0.4118)],
+    [Color(red:0.4745,green:0.1412,blue:0.2549),Color(red:0.4549,green:0.1922,blue:0.1725),Color(red:1.0000,green:0.1686,blue:0.3765)],
+    [Color(red:0.1451,green:0.1412,blue:0.1451),Color(red:0.2627,green:0.2157,blue:0.0902),Color(red:1.0000,green:0.8549,blue:0.4588)]
 ]
 struct LooksPanel:View {
+    let photos:[RemotePhoto]
+    let titles=["Tím","Cực quang","Hồng","Băng","Than chì","Đại dương","Bạc hà","Sâm panh","San hô","Mâm xôi","Đen vàng"]
+    @State private var icons=false
+    @State private var center:Int?
+    private func card(_ i:Int)->some View {
+        VStack(spacing:20){
+            Text("●     ▬▬▬     ●").opacity(0.35)
+            Group {
+                if !photos.isEmpty { HistoryTile(photo:photos[i % photos.count]) }
+                else {Image(systemName:"camera.fill").font(.system(size:42))}
+            }.frame(width:172,height:172).background(.black.opacity(0.18)).clipShape(RoundedRectangle(cornerRadius:32))
+            HStack(spacing:22){
+                Circle().fill(.white.opacity(0.15)).frame(width:22)
+                Circle().fill(.white).frame(width:36,height:36).padding(4).overlay(Circle().stroke(palettes[i][2],lineWidth:3))
+                Circle().fill(.white.opacity(0.15)).frame(width:22)
+            }.frame(height:46)
+            Text(titles[i]).bold()
+        }.frame(width:172,height:360)
+        .background(LinearGradient(colors:Array(palettes[i].prefix(2)),startPoint:.top,endPoint:.bottom),in:RoundedRectangle(cornerRadius:34))
+        .scaleEffect(draft==i ? 1:0.86).animation(.smooth(duration:0.22),value:draft)
+    }
     @Environment(\.dismiss) var dismiss
     @AppStorage("cameraStyle") var style=0
     @AppStorage("appLook") var icon = -1
@@ -793,20 +821,26 @@ struct LooksPanel:View {
     @State var choice = -1
     var body:some View {
         VStack(spacing:16) {
-            Text("Giao diện camera").font(.title2.bold())
-            HStack {
-                ForEach(0..<4,id:\.self){ i in
-                    Button {withAnimation{draft=i}} label:{
-                        VStack {
-                            Text("●  ▬  ●").opacity(0.4)
-                            Image(systemName:"photo.fill").font(.largeTitle)
-                            Circle().fill(.white).frame(width:18,height:18).padding(3).overlay(Circle().stroke(palettes[i][2],lineWidth:2))
-                            Text(["Tím","Cực quang","Hồng","Băng"][i])
-                        }.frame(width:84,height:124).background(LinearGradient(colors:Array(palettes[i].prefix(2)),startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:18)).overlay(RoundedRectangle(cornerRadius:18).stroke(draft==i ? .white:.clear,lineWidth:2))
-                    }.buttonStyle(.plain)
-                }
-            }
-            Text("Biểu tượng Dock").font(.title2.bold())
+            Picker("",selection:$icons){
+                Text("Giao diện camera").tag(false)
+                Text("Biểu tượng Dock").tag(true)
+            }.labelsHidden().pickerStyle(.segmented)
+            if !icons {
+                Text("Vuốt ngang để chọn giao diện").foregroundStyle(.secondary)
+                ScrollView(.horizontal){
+                    HStack(spacing:24){
+                        ForEach(palettes.indices,id:\.self){ i in
+                            Button {withAnimation(.snappy){center=i}} label:{card(i)}.buttonStyle(.plain)
+                        }
+                    }.scrollTargetLayout()
+                }.contentMargins(.horizontal,104,for:.scrollContent)
+                .scrollIndicators(.hidden).scrollTargetBehavior(.viewAligned)
+                .scrollPosition(id:$center,anchor:.center)
+                .onChange(of:center){_,i in if let i {draft=i}}
+                .frame(width:380,height:370)
+                .onAppear{center=draft}
+                Spacer(minLength:0)
+            } else {
             ScrollView {
                 LazyVGrid(columns:Array(repeating:GridItem(.flexible()),count:4),spacing:14){
                     ForEach(-1..<35,id:\.self){ i in
@@ -823,13 +857,14 @@ struct LooksPanel:View {
                     }
                 }
             }
+            }
             HStack {
                 Button("Hủy"){dismiss()}.keyboardShortcut(.cancelAction)
-                Button("Lưu"){style=draft;icon=choice;NSApp.applicationIconImage=choice<0 ? nil:DockArt.image(choice);dismiss()}.keyboardShortcut(.defaultAction)
+                Button {style=draft;icon=choice;NSApp.applicationIconImage=choice<0 ? nil:DockArt.image(choice);dismiss()} label:{Text("Lưu").bold().foregroundStyle(.black).frame(maxWidth:.infinity,minHeight:46).background(palettes[draft][2],in:Capsule())}.buttonStyle(.plain).keyboardShortcut(.defaultAction)
             }
         }.padding(20).frame(width:420,height:575)
         .background(LinearGradient(colors:Array(palettes[draft].prefix(2)),startPoint:.topLeading,endPoint:.bottomTrailing))
-        .onAppear{draft=style;choice=icon}
+        .preferredColorScheme(.dark).onAppear{draft=style;center=style;choice=icon}
     }
 }
 

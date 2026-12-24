@@ -149,7 +149,7 @@ struct Gallery: View {
         }.frame(maxWidth:610,maxHeight:.infinity)
         .frame(maxWidth:.infinity,maxHeight:.infinity)
         .background(LinearGradient(colors:[Color(red:0.09,green:0.055,blue:0.05),Color(red:0.24,green:0.14,blue:0.07),Color(white:0.055)],startPoint:.top,endPoint:.bottom).ignoresSafeArea())
-        .sheet(isPresented:$customizing){LooksPanel()}
+        .sheet(isPresented:$customizing){LooksPanel(photos:account.photos)}
         .onAppear{beginFeed()}
         .onChange(of:account.photos.first?.id){
             if selected != nil && selected?.id != items.first?.id && items.first?.id == account.photos.first?.id {newPhoto=true}
