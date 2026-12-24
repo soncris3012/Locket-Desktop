@@ -119,7 +119,7 @@ struct Home: View {
             }
         }
         .sheet(isPresented:$customizing){LooksPanel()}
-        .task {if icon>=0 {NSApp.applicationIconImage=NSImage(named:"look\(icon)")};await account.restore()}
+        .task {if icon>=0 {NSApp.applicationIconImage=DockArt.image(icon)};await account.restore()}
         .onChange(of:phase){if phase == .active {Task{await account.resumeSession();await account.pollRecent()}}}
         .task(id:phase) {
             while !Task.isCancelled && phase == .active {
@@ -812,7 +812,11 @@ struct LooksPanel:View {
                     ForEach(-1..<35,id:\.self){ i in
                         Button {choice=i} label:{
                             VStack {
-                                Image(i<0 ? "Icon":"look\(i)").resizable().frame(width:70,height:70)
+                                if let art=DockArt.image(i) {
+                                    Image(nsImage:art).resizable().scaledToFit().frame(width:70,height:70)
+                                } else {
+                                    Image(systemName:"heart.fill").font(.largeTitle).foregroundStyle(.yellow).frame(width:70,height:70)
+                                }
                                 Image(systemName:choice==i ? "checkmark.circle.fill":"circle").foregroundStyle(choice==i ? Color.yellow:Color.gray)
                             }
                         }.buttonStyle(.plain).accessibilityLabel(i<0 ? "Mặc định":"Biểu tượng \(i+1)")
@@ -821,10 +825,24 @@ struct LooksPanel:View {
             }
             HStack {
                 Button("Hủy"){dismiss()}.keyboardShortcut(.cancelAction)
-                Button("Lưu"){style=draft;icon=choice;NSApp.applicationIconImage=choice<0 ? nil:NSImage(named:"look\(choice)");dismiss()}.keyboardShortcut(.defaultAction)
+                Button("Lưu"){style=draft;icon=choice;NSApp.applicationIconImage=choice<0 ? nil:DockArt.image(choice);dismiss()}.keyboardShortcut(.defaultAction)
             }
         }.padding(20).frame(width:420,height:575)
         .background(LinearGradient(colors:Array(palettes[draft].prefix(2)),startPoint:.topLeading,endPoint:.bottomTrailing))
         .onAppear{draft=style;choice=icon}
+    }
+}
+
+@MainActor enum DockArt {
+    private static let images: [NSImage?] = (-1..<35).map { index in
+        let name = index < 0 ? "Icon" : "look\(index)"
+        guard let path = Bundle.main.url(forResource:name,withExtension:index < 0 ? "icns" : "png"),
+              let image = NSImage(contentsOf:path), image.isValid else {return nil}
+        image.isTemplate = false
+        return image
+    }
+    static func image(_ index:Int) -> NSImage? {
+        guard (-1..<35).contains(index) else {return nil}
+        return images[index+1]
     }
 }

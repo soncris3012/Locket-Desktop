@@ -4,8 +4,8 @@
 <key>CFBundleIdentifier</key><string>com.soncris3012.sona</string>
 <key>CFBundleName</key><string>Sona</string>
 <key>CFBundleIconFile</key><string>Icon</string>
-<key>CFBundleVersion</key><string>22</string>
-<key>CFBundleShortVersionString</key><string>1.21</string>
+<key>CFBundleVersion</key><string>23</string>
+<key>CFBundleShortVersionString</key><string>1.21.1</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>LSMinimumSystemVersion</key><string>26.0</string>
 <key>NSCameraUsageDescription</key><string>Sona dùng camera khi bạn chọn chụp ảnh để lưu trên Mac.</string>
