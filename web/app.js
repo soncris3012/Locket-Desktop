@@ -136,9 +136,37 @@ function render(d){
   row(ids,d.latest_message?.body||'Mở hội thoại',d.last_updated||d.latest_message?.created_at,()=>openTab('chat',{id:d.id,ids}))
  }
 }
+const gridEnd=el('div',null,'gridEnd')
+gridEnd.hidden=true
+gridEnd.setAttribute('role','status')
+view.after(gridEnd)
+const historyPages=new Set()
+function loadNearEnd(){
+ if(tab!=='photos'||selectedTile||busy||!next||gridEnd.hidden||gridEnd.textContent)return
+ if(gridEnd.getBoundingClientRect().top<=window.innerHeight+480)load(true)
+}
+const observer=window.IntersectionObserver && new window.IntersectionObserver(entries=>{
+ if(entries.some(entry=>entry.isIntersecting))loadNearEnd()
+},{rootMargin:'0px 0px 480px 0px'})
+if(!observer){
+ window.addEventListener('scroll',loadNearEnd,{passive:true})
+ window.addEventListener('resize',loadNearEnd)
+}
+function trackHistoryPage(cursor,following){
+ historyPages.add(cursor)
+ if(following&&historyPages.has(following)){
+  next=null
+  throw Error('Lịch sử bị lặp. Hãy làm mới bảng tin.')
+ }
+}
 async function load(more=false){
  if(busy)return
  const seq=run;busy=true;status.textContent='Đang tải…';$('more').hidden=true
+ if(tab==='photos'){
+  observer?.disconnect()
+  gridEnd.hidden=false
+  gridEnd.textContent='Đang tải ảnh…'
+ }
  const user=esc(session.localId)
  try{
  if(tab==='photos'&&(authorId||clipsOnly)){
@@ -151,13 +179,13 @@ async function load(more=false){
     const m=moment(d)
     if((!authorId||m.user===authorId)&&!seen.has(d.id)){photo(m);seen.add(d.id)}
    }
+   trackHistoryPage(next,batch.next)
    next=batch.next
-   if(next&&visited.has(next))throw Error('Trang lịch sử bị lặp. Hãy làm mới.')
    status.textContent='Đang tìm ảnh · '+view.childElementCount+' mục'
   }while(next&&view.childElementCount-before<12&&visited.size<8)
   const n=view.childElementCount
-  status.textContent=(n?n+' ảnh và video':next?'Chưa thấy ảnh trong các trang đã tải':'Không có ảnh được chia sẻ trong lịch sử')+(next?' · Tải thêm để xem bài cũ hơn':'')
-  $('more').hidden=!next
+  status.textContent=(n?n+' ảnh và video':next?'Chưa thấy ảnh trong các trang đã tải':'Không có ảnh được chia sẻ trong lịch sử')
+  gridEnd.textContent=''
   return
  }
  const result=await (['photos','calendar'].includes(tab)?page('history/'+user+'/entries','date',next,'locket'):tab==='friends'?page('users/'+user+'/friends',null,next):thread?page('conversations/'+esc(thread.id)+'/messages','created_at',next):page('users/'+user+'/conversations','last_updated',next))
@@ -170,12 +198,38 @@ async function load(more=false){
   next=result.next;$('more').hidden=!next;return
  }
  if(tab==='calendar')drawMonth()
+ if(tab==='photos'){trackHistoryPage(next,result.next);gridEnd.textContent=''}
  next=result.next
  status.textContent=seen.size?(tab==='calendar'?entries.length:view.childElementCount)+' mục'+(next?' · Còn trang tiếp theo':''):'Locket chưa trả về dữ liệu.'
- $('more').hidden=!next
- }catch(e){if(seq===run){status.textContent=explain(e);$('more').hidden=!more}}finally{if(seq===run)busy=false}
+ $('more').hidden=tab==='photos'||!next
+ }catch(e){
+  if(seq===run){
+   status.textContent=explain(e)
+   if(tab==='photos'){
+    const retry=el('button',next?'Thử lại':'Làm mới')
+    retry.onclick=()=>next?load(true):openTab('photos')
+    gridEnd.replaceChildren(el('span',explain(e)),retry)
+    status.textContent=''
+   }else $('more').hidden=!more
+  }
+ }finally{
+  if(seq===run){
+   busy=false
+   if(tab==='photos'&&!gridEnd.textContent){
+    gridEnd.hidden=!next
+    if(next){
+     if(observer)observer.observe(gridEnd)
+     else if(window.requestAnimationFrame)window.requestAnimationFrame(loadNearEnd)
+    }
+   }
+  }
+ }
 }
 function openTab(t,detail=null){
+ observer?.disconnect()
+ historyPages.clear()
+ gridEnd.hidden=true
+ gridEnd.replaceChildren()
  leavePost(false)
  $('dock').hidden=t!=='photos'
  if(t==='photos'){
@@ -600,7 +654,7 @@ function leavePost(restore=true){
  selectedTile=null
  focusPost.hidden=true;focusPost.replaceChildren()
  $('shell').classList.remove('single')
- if(restore)window.scrollTo(0,gridY)
+ if(restore){window.scrollTo(0,gridY);if(!observer)loadNearEnd()}
 }
 function relativeDate(value){
  const t=value<1e11?value*1000:value
