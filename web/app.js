@@ -65,6 +65,18 @@ function row(ids,preview,date,action){
  view.append(button)
  queue=queue.then(async()=>{if(!button.isConnected)return;const titleText=(await Promise.all(ids.map(profile))).join(', ');if(titleText){title.textContent=titleText;avatar.replaceWith(face(ids[0]))}})
 }
+async function playMoment(player){
+ try{
+  await player.play()
+ }catch(error){
+  if(!player.isConnected||document.hidden||error.name==='AbortError')return
+  if(error.name==='NotAllowedError'&&!player.muted){
+   player.muted=true
+   try{await player.play();return}catch{}
+  }
+  if(player.isConnected)player.retryControl.hidden=false
+ }
+}
 function photo(m){
  const src=media(m.thumbnail_url||m.thumbnailUrl||m.image_url||m.imageUrl),video=media(m.video_url||m.videoUrl)
  if((!src&&!video)||(tab==='photos'&&clipsOnly&&!video))return
@@ -105,6 +117,7 @@ function photo(m){
   if(m.user===session.localId)addViewers(area,m)
   if(inline)showPost(b,m,full,author)
   else $('preview').showModal()
+  if(video&&!document.hidden)playMoment(full)
  }
  view.append(b)
 }
@@ -136,6 +149,7 @@ function render(d){
   row(ids,d.latest_message?.body||'Mở hội thoại',d.last_updated||d.latest_message?.created_at,()=>openTab('chat',{id:d.id,ids}))
  }
 }
+const manualMore=$('more')
 const gridEnd=el('div',null,'gridEnd')
 gridEnd.hidden=true
 gridEnd.setAttribute('role','status')
@@ -161,7 +175,7 @@ function trackHistoryPage(cursor,following){
 }
 async function load(more=false){
  if(busy)return
- const seq=run;busy=true;status.textContent='Đang tải…';$('more').hidden=true
+ const seq=run;busy=true;status.textContent='Đang tải…';manualMore.hidden=true
  if(tab==='photos'){
   observer?.disconnect()
   gridEnd.hidden=false
@@ -195,13 +209,13 @@ async function load(more=false){
  if(thread){
   view.scrollTop=more?view.scrollHeight-offset:view.scrollHeight
   status.textContent=seen.size?'':'Chưa có tin nhắn.'
-  next=result.next;$('more').hidden=!next;return
+  next=result.next;manualMore.hidden=!next;return
  }
  if(tab==='calendar')drawMonth()
  if(tab==='photos'){trackHistoryPage(next,result.next);gridEnd.textContent=''}
  next=result.next
  status.textContent=seen.size?(tab==='calendar'?entries.length:view.childElementCount)+' mục'+(next?' · Còn trang tiếp theo':''):'Locket chưa trả về dữ liệu.'
- $('more').hidden=tab==='photos'||!next
+ manualMore.hidden=tab==='photos'||!next
  }catch(e){
   if(seq===run){
    status.textContent=explain(e)
@@ -210,7 +224,7 @@ async function load(more=false){
     retry.onclick=()=>next?load(true):openTab('photos')
     gridEnd.replaceChildren(el('span',explain(e)),retry)
     status.textContent=''
-   }else $('more').hidden=!more
+   }else manualMore.hidden=!more
   }
  }finally{
   if(seq===run){
@@ -242,13 +256,15 @@ function openTab(t,detail=null){
  if(t!=='camera')stopCamera()
  $('studio').hidden=t!=='camera'
  $('refresh').hidden=t==='camera'
- $('more').hidden=true
+ manualMore.hidden=true
  status.textContent=''
  entries=[]
  $('month').hidden=t!=='calendar'
  $('people').hidden=!!detail||!['chat','friends'].includes(t)
  $('chats').classList.toggle('active',t==='chat')
  $('friends').classList.toggle('active',t==='friends')
+ if(t==='photos')manualMore.remove()
+ else if(!manualMore.isConnected)$('dock').before(manualMore)
  $('shell').dataset.tab=t
  tab=t;thread=detail;next=null;seen.clear();run++;busy=false;view.replaceChildren()
  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.tab===(tab==='friends'?'chat':tab)))
@@ -257,6 +273,7 @@ function openTab(t,detail=null){
  view.className=['calendar','photos'].includes(tab)?'grid c'+prefs.columns:''
  setupThread()
  if(t!=='camera')return load()
+ return autoCamera()
 }
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>openTab(b.dataset.tab))
 let expires=0,entries=[],month=new Date(),selected=0
@@ -304,7 +321,7 @@ function drawMonth(){
 for(const [id,delta] of [['prev',-1],['next',1]])$(id).onclick=()=>{
  month=new Date(month.getFullYear(),month.getMonth()+delta,1);selected=0;drawMonth()
 }
-$('more').onclick=()=>load(true)
+manualMore.onclick=()=>load(true)
 $('refresh').onclick=()=>openTab(tab)
 $('prefs').onclick=()=>$('settings').showModal()
 document.querySelectorAll('.close').forEach(b=>b.onclick=()=>b.parentElement.close())
@@ -344,10 +361,31 @@ function stopCamera(){
  video.hidden=$('snap').hidden=$('flip').hidden=true
  $('start').hidden=!canvas.hidden
 }
-document.addEventListener('visibilitychange',()=>{if(document.hidden)stopCamera()})
+async function autoCamera(){
+ if(tab!=='camera'||!session||document.hidden||!canvas.hidden||pending||sending||video.srcObject)return
+ const seq=generation
+ try{
+  const permission=await navigator.permissions.query({name:'camera'})
+  if(permission.state!=='granted')return
+ }catch{
+  // Only reuse an exposed camera on browsers without camera permission queries.
+  try{
+   const devices=await navigator.mediaDevices.enumerateDevices()
+   if(!devices.some(d=>d.kind==='videoinput'&&d.label))return
+  }catch{return}
+ }
+ if(seq===generation&&tab==='camera'&&session&&!document.hidden&&canvas.hidden&&!pending&&!sending&&!video.srcObject)return startCamera()
+}
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden){
+  stopCamera()
+  document.querySelectorAll('#focusPost video,#preview video').forEach(player=>player.pause())
+ }else autoCamera()
+})
 window.addEventListener('pagehide',stopCamera)
 async function startCamera(){
  stopCamera()
+ $('start').hidden=true
  const seq=generation
  feedback.textContent='Đang mở camera…'
  try{
@@ -462,7 +500,7 @@ function setupThread(){
  const current=thread
  $('shell').classList.toggle('conversation',!!current)
  form.hidden=current?.ids.length!==1
- $('more').textContent=current?'Tin cũ hơn':'Tải thêm'
+ manualMore.textContent=current?'Tin cũ hơn':'Tải thêm'
  if(!current){$('refresh').removeAttribute('aria-label');return}
  $('refresh').textContent='‹'
  $('refresh').setAttribute('aria-label','Quay lại')
