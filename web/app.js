@@ -1008,7 +1008,17 @@ looks.id='looks'
 const closeLooks=el('button','×','close'),saveLooks=el('button','Lưu','saveLooks')
 closeLooks.setAttribute('aria-label','Hủy')
 closeLooks.onclick=()=>looks.close()
-looks.append(closeLooks,el('h2','Giao diện camera'),rail,el('h2','Biểu tượng Sona'),icons,saveLooks)
+const themes=["Tím","Cực quang","Hồng","Băng", "Than chì","Đại dương","Bạc hà","Sâm panh","San hô","Mâm xôi","Đen vàng"]
+const heading=el('h2'),switchLooks=el('button',null,'switchLooks')
+function panelIcons(show){
+ heading.textContent=show?'Biểu tượng Sona':'Giao diện camera'
+ switchLooks.textContent=show?'Giao diện camera':'Biểu tượng Sona'
+ icons.hidden=!show
+ rail.hidden=show
+ if(!show)rail.children[styleIndex].scrollIntoView?.({block:'nearest',inline:'center'})
+}
+switchLooks.onclick=()=>panelIcons(icons.hidden)
+looks.append(closeLooks,heading,rail,icons,switchLooks,saveLooks)
 document.body.append(looks)
 const brand=document.querySelector('#shell .brand b'),fav=el('link')
 fav.rel='icon';document.head.append(fav)
@@ -1021,7 +1031,7 @@ function mark(){
 function restoreLooks(){
  let data=[]
  try{data=JSON.parse(localStorage.getItem('sona-looks'))||[]}catch{}
- styleIndex=[0,1,2,3].includes(data[0])?data[0]:0
+ styleIndex=Number.isInteger(data[0])&&data[0]>=0&&data[0]<themes.length?data[0]:0
  iconIndex=Number.isInteger(data[1])&&data[1]>=0&&data[1]<35?data[1]:-1
  $('shell').dataset.look=styleIndex
  if(iconIndex>=0){
@@ -1030,11 +1040,11 @@ function restoreLooks(){
  }else{brand.textContent='♥';fav.removeAttribute('href')}
  mark()
 }
-;['Tím','Cực quang','Hồng','Băng'].forEach((name,i)=>{
+themes.forEach((name,i)=>{
  const b=el('button'),img=el('img')
- b.dataset.look=i;img.src='/looks/look'+[24,10,6,7][i]+'.png';img.alt=''
+ b.dataset.look=i;img.src='/looks/look'+[24,10,6,7,2,15,8,5,25,26,3][i]+'.png';img.alt=''
  b.append(el('small','●   ▬   ●'),img,el('i'),el('span',name))
- b.onclick=()=>{styleIndex=i;mark();b.scrollIntoView?.({block:'nearest',inline:'center',behavior:'smooth'})}
+ b.onclick=()=>{targetLook=i;styleIndex=i;mark();b.scrollIntoView?.({block:'nearest',inline:'center',behavior:window.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})}
  rail.append(b)
 })
 for(let i=-1;i<35;i++){
@@ -1044,7 +1054,31 @@ for(let i=-1;i<35;i++){
  else{img.src='/looks/look'+i+'.png';img.alt='';img.loading='lazy';b.append(img)}
  b.onclick=()=>{iconIndex=i;mark()};icons.append(b)
 }
-$('customize').onclick=()=>{restoreLooks();looks.showModal();looks.scrollTop=0;rail.children[styleIndex].scrollIntoView?.({block:'nearest',inline:'center'})}
+let targetLook=null
+for(const event of ['pointerdown','wheel','keydown','scrollend'])rail.addEventListener(event,()=>{targetLook=null},{passive:true})
+rail.addEventListener('scroll',()=>{
+ if(rail.hidden||!looks.open)return
+ const step=rail.children[1].offsetLeft-rail.children[0].offsetLeft
+ const i=Math.round(rail.scrollLeft/step)
+ if(targetLook!==null&&i!==targetLook)return
+ targetLook=null
+ if(rail.children[i]&&i!==styleIndex){styleIndex=i;mark()}
+},{passive:true})
+$('customize').onclick=()=>{
+ restoreLooks()
+ const pics=Array.from(view.querySelectorAll('.tile img')).filter(img=>img.naturalWidth)
+ if(pics.length)rail.querySelectorAll('img').forEach((img,i)=>{
+  img.dataset.fallback=img.src
+  img.src=pics[i%pics.length].src
+ })
+ targetLook=null
+ looks.showModal()
+ panelIcons(false)
+}
+looks.addEventListener('close',()=>rail.querySelectorAll('img[data-fallback]').forEach(img=>{
+ img.src=img.dataset.fallback
+ delete img.dataset.fallback
+}))
 saveLooks.onclick=()=>{
  try{localStorage.setItem('sona-looks',JSON.stringify([styleIndex,iconIndex]))}catch{saveLooks.textContent='Không lưu được trên trình duyệt';return}
  restoreLooks();looks.close();$('settings').close()
