@@ -40,3 +40,8 @@ body #login{display:block;background:radial-gradient(ellipse at 86% 25%,#35233f,
 .reply{font-size:14px;bottom:-4%}
 }
 @media(max-width:420px){.mast a:nth-child(2){display:none}.pitch .platforms a{flex-direction:column}.signin #auth{padding:18px}}
+.pitch .platforms{flex-wrap:wrap}
+.pitch .platforms .apk{flex-basis:100%}
+.pitch .platforms .apk svg{fill:#94e9af}
+@media(max-width:840px){.pitch .platforms .apk{order:-1;flex-direction:row;background:#ffdb68;color:#211729}.pitch .platforms .apk small,.pitch .platforms .apk svg{color:#403020;fill:currentColor}.pitch .platforms a:first-child{background:#ffffff0b;color:white}.pitch .platforms a:first-child small,.pitch .platforms a:first-child svg{color:#cdc4d4}}
+@media(max-width:380px){.pitch h1{font-size:44px}}

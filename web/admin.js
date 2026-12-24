@@ -46,14 +46,15 @@ function showDownloads(g){
  q('#ghData').hidden=!g
  q('#ghStatus').textContent=g?'GitHub · '+fmt.format(g.at):'Chưa lấy được số liệu GitHub. Thử làm mới sau.'
  if(!g)return
- q('#sum').textContent=g.mac+g.win
+ q('#sum').textContent=g.mac+g.win+g.android
  q('#mac').textContent=g.mac
  q('#win').textContent=g.win
+ q('#android').textContent=g.android
  const table=q('#versions'),chart=q('#trend')
  table.replaceChildren();chart.replaceChildren()
  for(const v of g.versions){
   const row=table.insertRow()
-  for(const val of [v.version,v.mac,v.win,v.mac+v.win])row.insertCell().textContent=val
+  for(const val of [v.version,v.mac,v.win,v.android,v.mac+v.win+v.android])row.insertCell().textContent=val
  }
  const max=Math.max(1,...g.history.map(h=>h.total))
  for(const h of g.history){
