@@ -46,6 +46,8 @@ struct Gallery: View {
     @State private var newPhoto=false
     @State private var author = ""
     @State private var clips = false
+    struct Playlist:Identifiable {let id=UUID();let photos:[RemotePhoto]}
+    @State private var reel:Playlist?
     @State private var selected: RemotePhoto?
     @State private var details: RemotePhoto?
     @State private var limit = 120
@@ -102,7 +104,7 @@ struct Gallery: View {
             }.padding(4).background(.ultraThinMaterial,in:Capsule()).overlay(Capsule().stroke(.white.opacity(0.2)))
             HStack{
                 if let p=selected {
-                    Button{selected=nil}label:{Image(systemName:"square.grid.2x2").frame(width:44,height:44).background(.thinMaterial,in:Circle())}.keyboardShortcut(.cancelAction)
+                    Button{withAnimation(.smooth(duration:0.2)){selected=nil}}label:{Image(systemName:"square.grid.2x2").frame(width:44,height:44).background(.thinMaterial,in:Circle())}.keyboardShortcut(.cancelAction)
                     Spacer()
                     if let picture,p.video==nil{
                         ShareLink(item:Image(nsImage:picture),preview:SharePreview("Sona",image:Image(nsImage:picture))){
@@ -112,10 +114,16 @@ struct Gallery: View {
                         Button{details=p}label:{Image(systemName:"ellipsis").frame(width:44,height:44).background(.thinMaterial,in:Circle())}
                     }
                 } else {
-                    Spacer()
                     Button{clips.toggle();limit=120}label:{
-                        Image(systemName:"film").foregroundStyle(clips ? pink:.white).frame(width:44,height:44).background(.thinMaterial,in:Circle())
+                        Image(systemName:"video.fill").foregroundStyle(clips ? pink:.white).frame(width:44,height:44).background(.thinMaterial,in:Circle())
                     }.help("Lọc video")
+                    Spacer()
+                    Button{
+                        let reelItems=Array(items.lazy.filter{$0.url != $0.video}.prefix(60).reversed())
+                        if !reelItems.isEmpty {reel=Playlist(photos:reelItems)}
+                    }label:{
+                        Image(systemName:"film").frame(width:44,height:44).background(.thinMaterial,in:Circle())
+                    }.help("Trình chiếu ảnh gần đây").disabled(!items.contains{$0.url != $0.video})
                 }
             }
         }.font(.title2).padding(.horizontal,22).padding(.bottom,16)
@@ -126,7 +134,7 @@ struct Gallery: View {
             if list.isEmpty {Text(account.busy ? "Đang tải…" : "Chưa có khoảnh khắc").padding()}
             LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:3),count:3),spacing:3){
                 ForEach(list.prefix(limit)){p in
-                    Button {openLatest=false;picture=nil;selected=p} label:{HistoryTile(photo:p)}.help(account.names[p.author] ?? "Xem ảnh")
+                    Button {openLatest=false;picture=nil;forward=true;withAnimation(.smooth(duration:0.24)){selected=p}} label:{HistoryTile(photo:p)}.help(account.names[p.author] ?? "Xem ảnh")
                 }
             }
             if list.count>limit {Color.clear.frame(height:1).id(limit).onAppear{limit+=120}}
@@ -149,6 +157,7 @@ struct Gallery: View {
         }.frame(maxWidth:610,maxHeight:.infinity)
         .frame(maxWidth:.infinity,maxHeight:.infinity)
         .background(LinearGradient(colors:[Color(red:0.09,green:0.055,blue:0.05),Color(red:0.24,green:0.14,blue:0.07),Color(white:0.055)],startPoint:.top,endPoint:.bottom).ignoresSafeArea())
+        .sheet(item:$reel){MomentReel(photos:$0.photos,account:account)}
         .sheet(isPresented:$customizing){LooksPanel(photos:account.photos)}
         .onAppear{beginFeed()}
         .onChange(of:account.photos.first?.id){
@@ -162,6 +171,7 @@ struct Gallery: View {
 }
 
 struct GalleryPost:View {
+    @State private var emojiMenu=false
     @ObservedObject var account:Account
     let advance:(Int)->Void
     let photo:RemotePhoto
@@ -190,6 +200,7 @@ struct GalleryPost:View {
                 Color.black.opacity(0.25)
                 if let player=playback.player {MovieSurface(player:player)}
                 else if let picture {Image(nsImage:picture).resizable().scaledToFill().frame(width:side,height:side)}
+                else if !failed,let cached=TileCache.images.object(forKey:photo.url as NSURL){Image(decorative:cached,scale:1).resizable().scaledToFill().frame(width:side,height:side)}
                 else if failed {Button("Thử lại"){retry+=1}.pill()}
                 else if photo.video==nil {ProgressView()}
                 if let url=photo.video,playback.player==nil {
@@ -221,11 +232,22 @@ struct GalleryPost:View {
                 HStack{
                     TextField("Tin nhắn…",text:$draft).textFieldStyle(.plain).onSubmit{submit()}
                     ForEach(["🥹","💛","😍"],id:\.self){emoji in Button(emoji){draft+=emoji}.font(.title2)}
-                    Button(action:submit){Image(systemName:"arrow.up.circle.fill").font(.title2)}.disabled(draft.isEmpty)
+                    if draft.isEmpty {
+                        Button{emojiMenu=true}label:{Image(systemName:"face.smiling").font(.title2)}.help("Thêm cảm xúc")
+                        .popover(isPresented:$emojiMenu){
+                            LazyVGrid(columns:Array(repeating:GridItem(.fixed(36)),count:4)){
+                                ForEach(["😂","🥰","😭","❤️","🔥","😮","🫶","✨","😘","🤣","🤍","👍"],id:\.self){symbol in
+                                    Button(symbol){draft+=symbol;emojiMenu=false}.buttonStyle(.plain).font(.title)
+                                }
+                            }.padding()
+                        }
+                    } else {
+                        Button(action:submit){Image(systemName:"arrow.up.circle.fill").font(.title2)}
+                    }
                 }.disabled(sending).pill().padding(.horizontal,20)
             }
         }.background {
-            if draft.isEmpty && !sending { FeedWheel(action:advance) }
+            if draft.isEmpty && !sending && !emojiMenu { FeedWheel(action:advance) }
         }.onAppear{
             if let url=photo.video {playback.play(url)}
         }.task(id:retry){
@@ -350,6 +372,50 @@ struct ActivityButton:View {
                     }
                 }
             }.padding(20).frame(width:370,height:450).background(Color(white:0.12)).preferredColorScheme(.dark)
+        }
+    }
+}
+
+struct MomentReel:View {
+    let photos:[RemotePhoto]
+    @ObservedObject var account:Account
+    @Environment(\.dismiss) var dismiss
+    @Environment(\.accessibilityReduceMotion) var reduced
+    @State private var index=0
+    @State private var paused=false
+    var body:some View {
+        let photo=photos[index]
+        VStack(spacing:16){
+            HStack{
+                Button("Đóng"){dismiss()}.keyboardShortcut(.cancelAction)
+                Spacer()
+                Text("\(index+1) / \(photos.count)").monospacedDigit()
+            }.padding(.horizontal)
+            Spacer()
+            HistoryTile(photo:photo).frame(width:344,height:344)
+                .clipShape(RoundedRectangle(cornerRadius:54))
+                .overlay(alignment:.bottomLeading){
+                    if let avatar=account.avatars[photo.author]{
+                        HistoryTile(photo:avatar).frame(width:38,height:38).clipShape(Circle()).padding(18)
+                    }
+                }.id(photo.id).transition(.opacity)
+                .animation(reduced ? nil:.easeOut(duration:0.18),value:index)
+            if let date=photo.date {Text(date,style:.date).bold()}
+            Text("♥  SONA").font(.caption.bold()).foregroundStyle(.secondary)
+            Spacer()
+            HStack(spacing:38){
+                Button{index-=1}label:{Image(systemName:"backward.end.fill")}.disabled(index==0)
+                Button{if index==photos.count-1 {index=0;paused=false}else{paused.toggle()}}label:{
+                    Image(systemName:index==photos.count-1 ? "arrow.clockwise":paused ? "play.fill":"pause.fill")
+                }.keyboardShortcut(.space,modifiers:[])
+                Button{index+=1}label:{Image(systemName:"forward.end.fill")}.disabled(index==photos.count-1)
+            }.font(.title2).padding()
+        }.frame(width:344,height:560).padding(.vertical)
+        .background(Color(white:0.07)).preferredColorScheme(.dark)
+        .task(id:"\(index)-\(paused)"){
+            guard !paused,index+1<photos.count else{return}
+            do {try await Task.sleep(for:.seconds(2))}catch{return}
+            if !Task.isCancelled && index+1<photos.count {index+=1}
         }
     }
 }
