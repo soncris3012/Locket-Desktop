@@ -351,7 +351,7 @@ struct RemotePhoto:Identifiable {
 }
 
 extension Account {
-    func publish(_ image:CGImage,caption:String,owner:String) async throws {
+    func publish(_ image:CGImage,caption:String,owner:String,clip:Data?=nil) async throws {
         guard receipt==nil else {throw Issue("Hãy kiểm tra bài trước khi gửi lại.")}
         guard signed,uid==owner,!uid.isEmpty,!posting else {throw Issue("Hãy đăng nhập lại và kiểm tra tài khoản.")}
         guard Date()<expiry else {throw Issue("Phiên đã hết hạn. Hãy đăng nhập lại.")}
@@ -359,17 +359,23 @@ extension Account {
         posting=true
         defer {posting=false}
         let bytes=try Publish.encode(image)
+        var videoURL:String?
+        if let clip {
+            guard !clip.isEmpty,clip.count<=10_000_000 else{throw Issue("Video tối đa 10 MB.")}
+            videoURL=try await Publish.upload(clip,uid:uid,token:token,movie:true)
+            guard generation==g else{throw CancellationError()}
+        }
         let url=try await Publish.upload(bytes,uid:uid,token:token)
         guard g==generation else {throw Issue("Phiên đã thay đổi. Ảnh chưa được đăng.")}
-        let payload=Publish.payload(url:url,bytes:bytes,caption:caption.trimmingCharacters(in:.whitespacesAndNewlines))
-        receipt=PostReceipt(owner:owner,filename:PostReceipt.filename(URL(string:url)!))
+        let payload=Publish.payload(url:url,bytes:bytes,caption:caption.trimmingCharacters(in:.whitespacesAndNewlines),videoURL:videoURL)
+        receipt=PostReceipt(owner:owner,filename:PostReceipt.filename(URL(string:url)!),videoName:videoURL.flatMap{URL(string:$0)}.map(PostReceipt.filename))
         var response:Object=[:]
         var problem=""
         do {
             response=try await Network.json("https://api.locketcamera.com/postMomentV2",payload,token:token)
         } catch { problem=error.localizedDescription }
         guard g==generation else {throw Issue("Phiên đã đổi. Hãy kiểm tra bài trên iPhone.")}
-        if Publish.confirmed(response) {
+        if clip==nil && Publish.confirmed(response) {
             receipt=nil
             Task {await self.refreshPosts(g)}
             return
@@ -395,7 +401,7 @@ extension Account {
             guard self.generation==g else {throw CancellationError()}
             return (result["documents"] as? [Object] ?? []).compactMap(History.entry)
         }
-        guard g==generation,let match else {throw Issue("Chưa thấy ảnh trong lịch sử. Chọn Kiểm tra lại để đọc lịch sử mà không gửi lại ảnh.")}
+        guard g==generation,let match else {throw Issue("Chưa xác nhận được bài đăng. Chọn Kiểm tra lại để tránh gửi trùng.")}
         index([match]);photos=History.merge(photos,[match]);last=Date()
         self.receipt=nil
     }
