@@ -30,10 +30,11 @@ struct Gallery: View {
     func beginFeed(){
         guard openLatest,let first=items.first else{return}
         openLatest=false
+        picture=nil
         selected=first
     }
     func step(_ direction:Int){
-        guard !friends,details==nil,let current=selected else{return}
+        guard !friends,!customizing,reel==nil,details==nil,let current=selected else{return}
         let feed=items
         guard let i=feed.firstIndex(where:{$0.id==current.id}) else{return}
         let target=i+direction
@@ -149,7 +150,13 @@ struct Gallery: View {
             ZStack(alignment:.bottom){
                 grid.opacity(selected==nil ? 1:0).allowsHitTesting(selected==nil).accessibilityHidden(selected != nil)
                 if let p=selected {
-                    GalleryPost(account:account,advance:step,photo:p,picture:$picture,details:$details).id(p.id).padding(.bottom,88)
+                    GalleryPost(account:account,advance:step,photo:p,picture:Binding(
+                        get:{selected?.id == p.id ? picture : nil},
+                        set:{image in
+                            guard selected?.id == p.id else{return}
+                            picture=image
+                        }
+                    ),details:$details).id(p.id).padding(.bottom,88)
                         .transition(.asymmetric(insertion:.move(edge:forward ? .bottom:.top),removal:.opacity))
                 }
                 dock
@@ -201,12 +208,14 @@ struct GalleryPost:View {
                 if let player=playback.player {MovieSurface(player:player)}
                 else if let picture {Image(nsImage:picture).resizable().scaledToFill().frame(width:side,height:side)}
                 else if !failed,let cached=TileCache.images.object(forKey:photo.url as NSURL){Image(decorative:cached,scale:1).resizable().scaledToFill().frame(width:side,height:side)}
-                else if failed {Button("Thử lại"){retry+=1}.pill()}
-                else if photo.video==nil {ProgressView()}
+                else if failed && photo.video==nil {
+                    Button("Thử lại"){retry+=1}.pill().frame(width:side,height:side)
+                }
+                else if photo.video==nil {ProgressView().frame(width:side,height:side)}
                 if let url=photo.video,playback.player==nil {
                     Button{playback.play(url)}label:{Image(systemName:"play.circle.fill").font(.system(size:52)).shadow(radius:4)}.frame(width:side,height:side)
                 }
-                if !photo.caption.isEmpty && playback.player==nil{
+                if !photo.caption.isEmpty && playback.player==nil && (picture != nil || photo.video != nil){
                     Text(photo.caption).lineLimit(3).multilineTextAlignment(.center).padding(10).background(.thinMaterial,in:Capsule()).padding(18)
                 }
             }.frame(width:side,height:side).clipShape(RoundedRectangle(cornerRadius:side*0.15))
@@ -219,8 +228,8 @@ struct GalleryPost:View {
             Button {playback.stop();details=photo} label:{
                 HStack {
                     if let a=account.avatars[photo.author]{HistoryTile(photo:a).frame(width:32,height:32).clipShape(Circle())}
-                    Text(account.names[photo.author] ?? "Bạn Locket").font(.headline)
-                    if let d=photo.date{Text(d,style:.relative).foregroundStyle(.secondary)}
+                    Text(account.names[photo.author] ?? "Bạn Locket").font(.headline).lineLimit(1).truncationMode(.tail)
+                    if let d=photo.date{Text(d,style:.relative).foregroundStyle(.secondary).lineLimit(1)}
                     Image(systemName:"ellipsis")
                 }
             }.help("Chi tiết và lưu ảnh")
@@ -279,7 +288,8 @@ struct FeedWheel:NSViewRepresentable {
             guard window != nil else{return}
             monitor=NSEvent.addLocalMonitorForEvents(matching:.scrollWheel){[weak self] event in
                 guard let self,let window=self.window,event.window===window,window.isKeyWindow,
-                      window.attachedSheet==nil,window.contentView?.bounds.contains(event.locationInWindow)==true,
+                      window.attachedSheet==nil,!self.isHiddenOrHasHiddenAncestor,
+                      self.visibleRect.contains(self.convert(event.locationInWindow,from:nil)),
                       event.modifierFlags.intersection([.command,.option,.control,.shift]).isEmpty,
                       abs(event.scrollingDeltaY)>abs(event.scrollingDeltaX) else{return event}
                 guard event.momentumPhase.isEmpty else{return nil}
@@ -400,7 +410,10 @@ struct MomentReel:View {
                     }
                 }.id(photo.id).transition(.opacity)
                 .animation(reduced ? nil:.easeOut(duration:0.18),value:index)
-            if let date=photo.date {Text(date,style:.date).bold()}
+            Group {
+                if let date=photo.date {Text(date,style:.date)}
+                else {Text("—").hidden()}
+            }.bold().lineLimit(1)
             Text("♥  SONA").font(.caption.bold()).foregroundStyle(.secondary)
             Spacer()
             HStack(spacing:38){
