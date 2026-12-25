@@ -8,5 +8,6 @@
 <key>CFBundleShortVersionString</key><string>1.23</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>LSMinimumSystemVersion</key><string>26.0</string>
-<key>NSCameraUsageDescription</key><string>Sona dùng camera khi bạn chọn chụp ảnh để lưu trên Mac.</string>
+<key>NSCameraUsageDescription</key><string>Sona dùng camera để chụp ảnh, ghép Photobooth và quay video tối đa 30 giây.</string>
+<key>NSMicrophoneUsageDescription</key><string>Thu tiếng khi bạn bật micro để quay video.</string>
 </dict></plist>

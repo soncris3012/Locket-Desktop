@@ -21,6 +21,7 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>CFBundleVersion</key><string>1</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSCameraUsageDescription</key><string>Sona dùng camera khi bạn bật chế độ chụp ảnh.</string>
+<key>NSMicrophoneUsageDescription</key><string>Thu tiếng khi bạn chọn Micro để quay video.</string>
 </dict></plist>
 PLIST
 plutil -lint "$app/Contents/Info.plist"

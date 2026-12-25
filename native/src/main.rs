@@ -1,5 +1,6 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 mod api;
+mod capture;
 mod demo;
 mod media;
 mod screens;
@@ -36,6 +37,10 @@ struct Collection {
 struct Studio {
     device: String,
     cameras: Vec<(String, String)>,
+    capture: Option<capture::Mode>,
+    mic: bool,
+    mic_name: String,
+    rim: usize,
     camera: Option<media::Camera>,
     draft: Option<media::Draft>,
     texture: Option<TextureHandle>,
@@ -269,6 +274,7 @@ impl App {
     }
     fn go(&mut self, tab: Tab) {
         self.cloud_pass.clear();
+        self.studio.capture = None;
         self.studio.camera = None;
         self.studio.confirm = false;
         self.tab = tab;

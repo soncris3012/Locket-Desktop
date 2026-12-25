@@ -6,6 +6,19 @@ fn show(ui: &mut Ui, t: &TextureHandle, h: f32) {
     let scale = (ui.available_width() / size.x).min(h.max(40.) / size.y);
     ui.image((t.id(), size * scale));
 }
+fn camera_view(ui: &mut Ui, t: &TextureHandle, h: f32, rim: usize) {
+    let side = ui.available_width().min(h);
+    ui.vertical_centered(|ui| {
+        let r = ui.add(egui::Image::new((t.id(), egui::vec2(side, side))).corner_radius(38));
+        let color = [
+            egui::Color32::WHITE,
+            egui::Color32::GOLD,
+            egui::Color32::LIGHT_RED,
+        ][rim];
+        ui.painter()
+            .rect_stroke(r.rect, 38, (3., color), egui::StrokeKind::Inside);
+    });
+}
 fn reaction(v: &V) -> String {
     if v.is_string() {
         return s(v);
@@ -571,7 +584,12 @@ impl App {
                 return;
             }
             if let Some(t) = &self.studio.texture {
-                show(ui, t, (ui.ctx().screen_rect().height() - 330.).max(140.));
+                camera_view(
+                    ui,
+                    t,
+                    (ui.ctx().screen_rect().height() - 330.).max(140.),
+                    self.studio.rim,
+                );
                 if self.studio.confirm {
                     ui.label("Đăng cho tất cả bạn bè? Video gốc bao gồm âm thanh nếu có.");
                     if ui
@@ -609,6 +627,32 @@ impl App {
                     self.run(move |_| media::play(&buf), |_, _| {})
                 }
                 ui.horizontal(|ui| {
+                    if ui.button("Lưu riêng").clicked() {
+                        let d = self.studio.draft.as_ref().unwrap();
+                        let (name, data) = if let Some(movie) = &d.movie {
+                            ("Sona.mp4", movie)
+                        } else {
+                            ("Sona.webp", &d.webp)
+                        };
+                        if let Some(path) = rfd::FileDialog::new().set_file_name(name).save_file() {
+                            self.run(
+                                {
+                                    let bytes = data.clone();
+                                    move |_| {
+                                        std::fs::write(path, bytes)
+                                            .map_err(|_| "Không lưu được tệp".to_owned())
+                                    }
+                                },
+                                |_, _| {},
+                            );
+                        }
+                    }
+                    if ui.button("Giờ").clicked() {
+                        self.studio.caption = chrono::Local::now().format("%H:%M").to_string();
+                    }
+                    if ui.button("Ngày").clicked() {
+                        self.studio.caption = chrono::Local::now().format("%d/%m/%Y").to_string();
+                    }
                     if ui.button("Đăng…").clicked() {
                         self.studio.confirm = true
                     }
@@ -620,15 +664,105 @@ impl App {
             }
             if let Some(cam) = &mut self.studio.camera {
                 if !cam.poll(&self.ctx) {
+                    self.studio.capture = None;
                     self.studio.camera = None;
                     self.notice =
                         "Không mở được camera. Kiểm tra tên thiết bị và quyền riêng tư.".into();
                     return;
                 }
                 if let Some(t) = &cam.texture {
-                    show(ui, t, (ui.ctx().screen_rect().height() - 230.).max(100.));
+                    camera_view(
+                        ui,
+                        t,
+                        (ui.ctx().screen_rect().height() - 230.).max(100.),
+                        self.studio.rim,
+                    );
                 } else {
                     ui.spinner();
+                }
+                use crate::capture::{Mode, Recording};
+                if let Some(raw) = cam.frame.as_ref() {
+                    if let Some(mode) = self.studio.capture.as_mut() {
+                        self.ctx.request_repaint_after(Duration::from_millis(70));
+                        if ui.button("Hủy").clicked() {
+                            self.studio.capture = None;
+                            return;
+                        }
+                        match mode {
+                            Mode::Booth { next, frames } => {
+                                let left = next.saturating_duration_since(Instant::now());
+                                ui.label(format!(
+                                    "Photobooth · {}/4 · {}s",
+                                    frames.len() + 1,
+                                    left.as_secs() + 1
+                                ));
+                                if left.is_zero() {
+                                    frames.push(raw.clone());
+                                    *next = Instant::now() + Duration::from_secs(2);
+                                    if frames.len() == 4 {
+                                        let photos = std::mem::take(frames);
+                                        self.studio.capture = None;
+                                        self.studio.camera = None;
+                                        self.run(move |_| capture::booth(photos), Self::set_draft);
+                                    }
+                                }
+                            }
+                            Mode::Movie(rec) => {
+                                rec.update(raw);
+                                ui.label(format!(
+                                    "Đang quay · {}/30s · {}",
+                                    rec.start.elapsed().as_secs().min(30),
+                                    if self.studio.mic {
+                                        "Micro bật"
+                                    } else {
+                                        "Không thu âm"
+                                    }
+                                ));
+                                if rec.done() || ui.button("Dừng quay").clicked() {
+                                    if let Some(Mode::Movie(rec)) = self.studio.capture.take() {
+                                        self.studio.camera = None;
+                                        self.run(move |_| rec.finish(), Self::set_draft);
+                                    }
+                                }
+                            }
+                        }
+                        return;
+                    }
+                    if ui.button("Photobooth 2×2").clicked() {
+                        self.studio.capture = Some(Mode::Booth {
+                            next: Instant::now() + Duration::from_secs(2),
+                            frames: vec![],
+                        });
+                        return;
+                    }
+                    ui.horizontal_wrapped(|ui| {
+                        ui.checkbox(&mut self.studio.mic, "Micro");
+                        for (i, label) in ["Trắng", "Vàng", "Hồng"].iter().enumerate() {
+                            ui.selectable_value(&mut self.studio.rim, i, *label);
+                        }
+                    });
+                    let needs_name = self.studio.mic && cfg!(target_os = "windows");
+                    if needs_name {
+                        ui.add(
+                            egui::TextEdit::singleline(&mut self.studio.mic_name)
+                                .hint_text("Tên micro DirectShow"),
+                        );
+                    }
+                    if ui
+                        .add_enabled(
+                            !needs_name || !self.studio.mic_name.trim().is_empty(),
+                            egui::Button::new("Quay 30 giây"),
+                        )
+                        .clicked()
+                    {
+                        self.studio.capture = Some(Mode::Movie(Recording::begin(
+                            raw,
+                            self.studio
+                                .mic
+                                .then(|| self.studio.mic_name.trim().to_owned()),
+                        )));
+                        return;
+                    }
                 }
                 if ui
                     .add_enabled(cam.frame.is_some(), egui::Button::new("Chụp ảnh"))

@@ -156,7 +156,7 @@ pub fn crop(img: DynamicImage, movie: Option<Vec<u8>>) -> Res<Draft> {
         preview: color(&square),
     })
 }
-fn tool(name: &str) -> Command {
+pub(crate) fn tool(name: &str) -> Command {
     #[cfg(target_os = "macos")]
     let binary = ["/opt/homebrew/bin", "/usr/local/bin"]
         .iter()
@@ -183,7 +183,7 @@ fn temp(data: &[u8]) -> Res<tempfile::NamedTempFile> {
     f.write_all(data).map_err(|_| "Không ghi được video")?;
     Ok(f)
 }
-fn wait(child: &mut Child, limit: u64) -> Res<()> {
+pub(crate) fn wait(child: &mut Child, limit: u64) -> Res<()> {
     let start = Instant::now();
     while start.elapsed() < Duration::from_secs(limit) {
         if let Ok(Some(code)) = child.try_wait() {
@@ -218,6 +218,30 @@ pub fn load(path: &Path) -> Res<Draft> {
         return Err("MP4 không hợp lệ".into());
     }
     let f = temp(&data)?;
+    let probe = tool("ffprobe")
+        .args([
+            "-v",
+            "error",
+            "-protocol_whitelist",
+            "file",
+            "-f",
+            "mov",
+            "-show_entries",
+            "format=duration",
+            "-of",
+            "csv=p=0",
+        ])
+        .arg(f.path())
+        .output()
+        .map_err(|_| "Cần ffprobe để kiểm tra MP4")?;
+    if !probe.status.success()
+        || !String::from_utf8_lossy(&probe.stdout)
+            .trim()
+            .parse::<f64>()
+            .is_ok_and(|n| n > 0. && n <= 30.)
+    {
+        return Err("MP4 phải phát được và dài tối đa 30 giây.".into());
+    }
     let dir = tempfile::tempdir().map_err(|_| "Không tạo được thư mục tạm")?;
     let cover = dir.path().join("cover.png");
     let mut child = tool("ffmpeg")

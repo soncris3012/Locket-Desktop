@@ -1,4 +1,6 @@
 import SwiftUI
+import AVFoundation
+import QuartzCore
 import UniformTypeIdentifiers
 @main struct SonaApp: App {
     var body: some Scene {
@@ -38,7 +40,117 @@ struct Home: View {
     @State private var clip:Data?
     @State private var draftPlayer:AVPlayer?
     @State private var preparing=false
-    func clearClip(){draftPlayer?.pause();draftPlayer=nil;clip=nil}
+    @State private var boothIndex=0
+    @State private var recording=false
+    @State private var elapsed=0
+    @State private var endEarly=false
+    @State private var recordedURL:URL?
+
+    func startBooth() {
+        guard pending==nil, cam.frame != nil, !recording, boothIndex==0, seconds==0 else {return}
+        countdown?.cancel()
+        boothIndex=1
+        countdown=Task { @MainActor in
+            defer {boothIndex=0; seconds=0}
+            guard let sheet=CGContext(data:nil,width:1080,height:1080,bitsPerComponent:8,bytesPerRow:0,
+                                      space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.noneSkipLast.rawValue)
+            else {db.error="Không tạo được ảnh ghép.";return}
+            sheet.setFillColor(CGColor(gray:1,alpha:1))
+            sheet.fill(CGRect(x:0,y:0,width:1080,height:1080))
+            for index in 0..<4 {
+                boothIndex=index+1
+                for n in [2,1] {
+                    seconds=n
+                    do {try await Task.sleep(for:.seconds(1))} catch {return}
+                }
+                guard !Task.isCancelled, let frame=cam.frame else {return}
+                let x=12+(index%2)*534, y=546-(index/2)*534
+                sheet.draw(frame,in:CGRect(x:CGFloat(x),y:CGFloat(y),width:522,height:522))
+            }
+            account.receipt=nil
+            pending=sheet.makeImage()
+            cam.stop()
+        }
+    }
+
+    @State private var microphone=false
+    @State private var rim=Color.yellow
+    private var captureOptions:some View {
+        HStack {
+            Button {
+                if microphone {microphone=false;return}
+                Task { @MainActor in
+                    microphone=await AVCaptureDevice.requestAccess(for:.audio)
+                    if !microphone {db.error="Hãy cấp quyền micro trong Cài đặt hệ thống."}
+                }
+            } label:{Image(systemName:microphone ? "mic.fill":"mic.slash").foregroundStyle(microphone ? Color.pink:Color.white)}
+            .help("Bật hoặc tắt thu âm")
+            ColorPicker("Khung",selection:$rim,supportsOpacity:false).labelsHidden().help("Viền xem trước")
+            Button("Photobooth 2×2",action:startBooth).pill()
+            Button("Quay 30 giây",action:recordVideo).pill()
+        }
+    }
+    private func saveMovie(_ data:Data){
+        let panel=NSSavePanel()
+        panel.allowedContentTypes=[.mpeg4Movie]
+        panel.nameFieldStringValue="Sona.mp4"
+        if panel.runModal() == .OK, let url=panel.url {
+            do {try data.write(to:url,options:.atomic)} catch {db.error=error.localizedDescription}
+        }
+    }
+    func recordVideo() {
+        if recording {endEarly=true;return}
+        guard pending==nil,let cover=cam.frame,boothIndex==0,seconds==0 else {return}
+        countdown?.cancel()
+        recording=true;elapsed=0;endEarly=false
+        countdown=Task { @MainActor in
+            let url=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString+".mp4")
+            var retained=false
+            defer {
+                if !retained {try? FileManager.default.removeItem(at:url)}
+                recording=false;endEarly=false;elapsed=0
+            }
+            do {
+                let encoder=try SonaMovieWriter(url:url)
+                let audioURL=url.deletingPathExtension().appendingPathExtension("m4a")
+                var audio:AVAudioRecorder?
+                defer {audio?.stop();try? FileManager.default.removeItem(at:audioURL)}
+                if microphone {
+                    audio=try AVAudioRecorder(url:audioURL,settings:[AVFormatIDKey:kAudioFormatMPEG4AAC,AVSampleRateKey:44100,AVNumberOfChannelsKey:1,AVEncoderBitRateKey:96000])
+                    guard audio?.record(forDuration:30)==true else {throw Issue("Không thể bật micro.")}
+                }
+                let start=CACurrentMediaTime()
+                while !Task.isCancelled {
+                    let t=CACurrentMediaTime()-start
+                    if t>=30 || endEarly {break}
+                    guard let frame=cam.frame else{throw Issue("Mất kết nối camera.")}
+                    elapsed=Int(t)
+                    try encoder.append(frame,at:t)
+                    try await Task.sleep(for:.milliseconds(50))
+                }
+                try Task.checkCancellation()
+                audio?.stop()
+                try await encoder.finish(at:min(30,CACurrentMediaTime()-start))
+                try Task.checkCancellation()
+                if audio != nil {
+                    try await mixSound(url,audioURL)
+                    try Task.checkCancellation()
+                }
+                let bytes=try Data(contentsOf:url)
+                guard !bytes.isEmpty,bytes.count<=10_000_000 else {throw Issue("MP4 vượt 10 MB. Hãy quay ngắn hơn.")}
+                clearClip();recordedURL=url;retained=true
+                clip=bytes;pending=cover;draftPlayer=AVPlayer(url:url)
+                account.receipt=nil;caption="";cam.stop()
+            } catch {
+                if !Task.isCancelled {db.error=error.localizedDescription}
+            }
+        }
+    }
+
+    func clearClip(){
+        draftPlayer?.pause();draftPlayer=nil;clip=nil
+        if let recordedURL {try? FileManager.default.removeItem(at:recordedURL);self.recordedURL=nil}
+    }
     @State var caption = ""
     @State var reviewPost=false
     @State var sending=false
@@ -84,7 +196,7 @@ struct Home: View {
         }.buttonStyle(.plain).font(.system(.body,design:.rounded,weight:.semibold)).foregroundStyle(.white)
         .frame(minWidth:390,minHeight:600)
         .background {
-            if tab==1 && account.signed && pending==nil && !sending && seconds==0 && !reviewPost {
+            if tab==1 && account.signed && pending==nil && !sending && seconds==0 && !recording && boothIndex==0 && !reviewPost {
                 FeedWheel { direction in
                     if direction>0 {openLatest=true;tab=3}
                 }
@@ -96,7 +208,7 @@ struct Home: View {
                 VStack(spacing:16) {
                     Text(clip==nil ? "Đăng lên Locket":"Đăng video gốc").font(.title2.bold())
                     Image(decorative:image,scale:1).resizable().scaledToFill().frame(width:270,height:270).clipped().clipShape(RoundedRectangle(cornerRadius:32))
-                    if clip != nil {Text("Gửi tệp gốc, gồm âm thanh và siêu dữ liệu nếu có.").font(.caption).multilineTextAlignment(.center)}
+                    if clip != nil {Text(recordedURL == nil ? "Gửi tệp gốc, gồm âm thanh và siêu dữ liệu nếu có.":(microphone ? "Video quay kèm tiếng.":"Video không thu âm.")).font(.caption).multilineTextAlignment(.center)}
                     if !caption.isEmpty {Text(caption).lineLimit(4)}
                     Label("Tất cả bạn bè trên Locket",systemImage:"person.2.fill").foregroundStyle(.yellow)
                     HStack {
@@ -149,7 +261,7 @@ struct Home: View {
         .onChange(of:account.signed) {
             if !account.signed {clearClip();pending=nil;caption="";reviewPost=false;chatMode=0;tab=3}
         }
-        .onDisappear { stop() }
+        .onDisappear { stop();clearClip() }
         .sheet(isPresented:Binding(get:{!list.isEmpty},set:{if !$0 {list=[];playing=false}})) { viewer }
         .alert("Sona",isPresented:Binding(get:{!db.error.isEmpty},set:{_ in db.error=""})) {Button("Đóng") {db.error=""}} message:{Text(db.error)}
     }
@@ -185,7 +297,7 @@ struct Home: View {
                         guard size>0,size<=10_000_000 else{throw Issue("Video MP4 tối đa 10 MB.")}
                         let asset=AVURLAsset(url:url)
                         let duration=try await asset.load(.duration).seconds
-                        guard duration>0,duration<=10,try await asset.load(.isPlayable) else{throw Issue("Chọn video MP4 phát được, tối đa 10 giây.")}
+                        guard duration>0,duration<=30,try await asset.load(.isPlayable) else{throw Issue("Chọn video MP4 phát được, tối đa 30 giây.")}
                         let generator=AVAssetImageGenerator(asset:asset)
                         generator.appliesPreferredTrackTransform=true
                         generator.maximumSize=CGSize(width:1080,height:1080)
@@ -204,6 +316,8 @@ struct Home: View {
         }
     }
     func shutter() {
+        if recording {endEarly=true;return}
+        if boothIndex>0 {countdown?.cancel();return}
         if clip != nil {draftPlayer?.pause();if account.receipt==nil && account.signed {reviewPost=true};return}
         if let pending {
             do {try db.add(pending,caption:caption); account.receipt=nil;clearClip();self.pending=nil;caption="";month=Date();localCalendar=true;tab=0} catch {db.error=error.localizedDescription}
@@ -242,15 +356,22 @@ struct Home: View {
                             Button {timer.toggle()} label:{Label(timer ? "3s":"",systemImage:"timer").foregroundStyle(timer ? pink:.white)}.help("Hẹn giờ 3 giây")
                         }.font(.title2);Spacer()}.padding(27).shadow(radius:3)
                     }
-                }.frame(width:side,height:side).clipShape(RoundedRectangle(cornerRadius:side*0.155)).overlay(RoundedRectangle(cornerRadius:side*0.155).stroke(.white.opacity(0.12))).position(x:g.size.width/2,y:g.size.height/2)
+                }.frame(width:side,height:side).clipShape(RoundedRectangle(cornerRadius:side*0.155)).overlay(RoundedRectangle(cornerRadius:side*0.155).stroke(rim,lineWidth:3)).position(x:g.size.width/2,y:g.size.height/2)
             }
-            if pending != nil && account.receipt == nil {TextField("Thêm chú thích…",text:$caption).textFieldStyle(.plain).pill()}
+            if pending != nil && account.receipt == nil {HStack {
+                TextField("Thêm chú thích…",text:$caption).textFieldStyle(.plain).pill()
+                Menu("♡"){
+                    Button("Thêm giờ"){caption += " "+Date().formatted(date:.omitted,time:.shortened)}
+                    Button("Thêm ngày"){caption += " "+Date().formatted(date:.numeric,time:.omitted)}
+                    Button("Trái tim"){caption += " ♡"}
+                }.fixedSize()
+            }}
             HStack {
-                Button {pick()} label:{Image(systemName:"photo.on.rectangle.angled").font(.title).frame(width:62,height:50)}.help("Chọn ảnh hoặc MP4 · 10 giây, 10 MB")
+                Button {pick()} label:{Image(systemName:"photo.on.rectangle.angled").font(.title).frame(width:62,height:50)}.disabled(recording || boothIndex>0).help("Chọn ảnh hoặc MP4 · 30 giây, 10 MB")
                 Spacer()
                 Button(action:shutter) {
                     Circle().fill(.white).frame(width:67,height:67).padding(6).overlay(Circle().stroke(palettes[style][2],lineWidth:4))
-                        .overlay(Image(systemName:pending == nil ? (seconds>0 ? "xmark":"camera.fill"):"checkmark").font(.title).foregroundStyle(.purple))
+                        .overlay(Image(systemName:pending == nil ? (recording ? "stop.fill":(seconds>0 ? "xmark":"camera.fill")):"checkmark").font(.title).foregroundStyle(.purple))
                 }.help(pending == nil ? "Mở camera hoặc chụp":"Lưu ảnh")
                 Spacer()
                 Button {stop();account.receipt=nil;clearClip();pending=nil;caption=""} label:{Image(systemName:"xmark.circle").font(.title).frame(width:62,height:50)}.disabled(pending == nil && cam.frame == nil && cam.status.isEmpty).help("Hủy ảnh và tắt camera")
@@ -271,11 +392,24 @@ struct Home: View {
                 }
             } else if pending != nil {
                 HStack {
-                    if clip==nil {Button("Lưu trên Mac",action:shutter).pill()}
+                    if let clip {Button("Lưu riêng"){saveMovie(clip)}.pill()} else {Button("Lưu trên Mac",action:shutter).pill()}
                     Button {
                         if account.signed {draftPlayer?.pause();reviewPost=true} else {tab=3}
                     } label:{
                         Label(sending ? "Đang gửi…" : (account.signed ? "Đăng lên Locket":"Đăng nhập Locket"),systemImage:"paperplane.fill").pill(.yellow).foregroundStyle(.black)
+                    }
+                }
+            }
+            else if cam.frame != nil {
+                HStack {
+                    if recording {
+                        Button("Dừng · "+String(elapsed)+"/30s"){endEarly=true}.pill(.red)
+                        Text(microphone ? "Micro bật":"Không thu âm").font(.caption)
+                    } else if boothIndex>0 {
+                        Text("Photobooth · "+String(boothIndex)+"/4")
+                        Button("Hủy"){countdown?.cancel()}.pill()
+                    } else {
+                        captureOptions
                     }
                 }
             }
@@ -880,4 +1014,76 @@ struct LooksPanel:View {
         guard (-1..<35).contains(index) else {return nil}
         return images[index+1]
     }
+}
+
+// Encode the existing mirrored camera preview. No second camera or microphone session.
+private final class SonaMovieWriter {
+    let writer:AVAssetWriter
+    let input:AVAssetWriterInput
+    let adapter:AVAssetWriterInputPixelBufferAdaptor
+    private var wrote=false
+    init(url:URL) throws {
+        writer=try AVAssetWriter(outputURL:url,fileType:.mp4)
+        let settings:[String:Any]=[
+            AVVideoCodecKey:AVVideoCodecType.h264,AVVideoWidthKey:720,AVVideoHeightKey:720,
+            AVVideoCompressionPropertiesKey:[AVVideoAverageBitRateKey:1_800_000, AVVideoMaxKeyFrameIntervalKey:40]
+        ]
+        input=AVAssetWriterInput(mediaType:.video,outputSettings:settings)
+        input.expectsMediaDataInRealTime=true
+        adapter=AVAssetWriterInputPixelBufferAdaptor(assetWriterInput:input,sourcePixelBufferAttributes:[
+            kCVPixelBufferPixelFormatTypeKey as String:kCVPixelFormatType_32BGRA,
+            kCVPixelBufferWidthKey as String:720,kCVPixelBufferHeightKey as String:720,
+            kCVPixelBufferCGBitmapContextCompatibilityKey as String:true
+        ])
+        guard writer.canAdd(input) else {throw Issue("Không hỗ trợ ghi MP4.")}
+        writer.add(input)
+        guard writer.startWriting() else {throw Issue("Không thể bắt đầu quay.")}
+        writer.startSession(atSourceTime:.zero)
+    }
+    deinit {if writer.status == .writing {writer.cancelWriting()}}
+    func append(_ frame:CGImage,at time:Double) throws {
+        guard input.isReadyForMoreMediaData else {return}
+        var output:CVPixelBuffer?
+        guard let pool=adapter.pixelBufferPool,
+              CVPixelBufferPoolCreatePixelBuffer(nil,pool,&output)==kCVReturnSuccess,
+              let buffer=output else {throw Issue("Không cấp phát được khung hình.")}
+        guard CVPixelBufferLockBaseAddress(buffer,[])==kCVReturnSuccess else {throw Issue("Không đọc được khung hình.")}
+        do {
+            defer {CVPixelBufferUnlockBaseAddress(buffer,[])}
+            guard let ctx=CGContext(data:CVPixelBufferGetBaseAddress(buffer),width:720,height:720,bitsPerComponent:8,
+                bytesPerRow:CVPixelBufferGetBytesPerRow(buffer),space:CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo:CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue)
+            else {throw Issue("Không tạo được khung hình.")}
+            ctx.draw(frame,in:CGRect(x:0,y:0,width:720,height:720))
+        }
+        let pts=CMTime(seconds:wrote ? time:0,preferredTimescale:600)
+        guard adapter.append(buffer,withPresentationTime:pts) else {throw Issue("Lỗi ghi video.")}
+        wrote=true
+    }
+    func finish(at seconds:Double) async throws {
+        guard wrote else {throw Issue("Video quá ngắn.")}
+        writer.endSession(atSourceTime:CMTime(seconds:seconds,preferredTimescale:600))
+        input.markAsFinished()
+        await writer.finishWriting()
+        guard writer.status == .completed else {throw Issue("Không tạo được MP4.")}
+    }
+}
+
+@MainActor private func mixSound(_ url:URL,_ sound:URL) async throws {
+    let movie=AVURLAsset(url:url), audio=AVURLAsset(url:sound)
+    let mix=AVMutableComposition()
+    let duration=try await movie.load(.duration)
+    let soundLength=try await audio.load(.duration)
+    guard let frames=try await movie.loadTracks(withMediaType:.video).first,
+          let voice=try await audio.loadTracks(withMediaType:.audio).first,
+          let videoTrack=mix.addMutableTrack(withMediaType:.video,preferredTrackID:kCMPersistentTrackID_Invalid),
+          let audioTrack=mix.addMutableTrack(withMediaType:.audio,preferredTrackID:kCMPersistentTrackID_Invalid)
+    else {throw Issue("Thiếu hình hoặc tiếng.")}
+    try videoTrack.insertTimeRange(CMTimeRange(start:.zero,duration:duration),of:frames,at:.zero)
+    try audioTrack.insertTimeRange(CMTimeRange(start:.zero,duration:CMTimeMinimum(duration,soundLength)),of:voice,at:.zero)
+    guard let export=AVAssetExportSession(asset:mix,presetName:AVAssetExportPresetPassthrough) else {throw Issue("Không thể ghép tiếng.")}
+    let output=url.deletingLastPathComponent().appendingPathComponent(UUID().uuidString+".mp4")
+    defer {try? FileManager.default.removeItem(at:output)}
+    try await export.export(to:output,as:.mp4)
+    _=try FileManager.default.replaceItemAt(url,withItemAt:output)
 }

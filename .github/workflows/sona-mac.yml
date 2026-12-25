@@ -1,0 +1,31 @@
+name: Build Sona for macOS
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '*.swift'
+      - 'Info.plist'
+      - 'build.sh'
+      - 'flags.sh'
+      - '.github/workflows/sona-mac.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare WebP
+        run: brew list --versions webp || brew install webp
+      - name: Compile, sign locally and verify disk image
+        run: bash build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sona-macOS
+          path: Sona.dmg
+          if-no-files-found: error
+          retention-days: 7
