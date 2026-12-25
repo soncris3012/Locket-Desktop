@@ -235,3 +235,18 @@ body:has(#privacy:not([hidden])) #login{padding-bottom:260px}
 #studio #draft input{background:#28282e;color:white;margin-bottom:12px;text-align:center}
 #studio #feedback{color:#f4dcee}
 @media(max-width:520px){#studio{padding:10px 6px}#studio button:not(#snap,#send,#start){font-size:12px;padding:10px}#studio #pick{max-width:100px}}
+
+#studio.inBooth .cameraTools,#studio.inBooth #pick,#studio.inBooth #flip{display:none}
+#studio.inBooth .frame{width:min(94%,46dvh)}
+#studio #boothCount{position:absolute;z-index:3;top:7%;left:50%;transform:translateX(-50%);font:bold 42px/64px system-ui;width:64px;text-align:center;background:#0009;border-radius:50%;color:white;pointer-events:none}
+#boothSlots{display:flex;justify-content:center;gap:9px;margin:16px 0 8px}
+#studio #boothSlots button{width:min(18vw,9dvh,76px);aspect-ratio:1;padding:0;border-radius:16px;overflow:hidden;border:2px solid #ffffff35;color:white;font-size:18px}
+#studio #boothSlots button[aria-pressed=true]{border-color:var(--rim);color:var(--rim)}
+#studio #boothSlots button:disabled{opacity:.65}
+#boothSlots canvas{width:100%;height:100%;display:block}
+#boothHint{text-align:center;font-size:14px;color:#fff}
+#shell #studio.inBooth #snap{color:#161616;font-size:32px;padding:0}
+#studio.inBooth .actions{margin:10px 0}
+#studio.inBooth .actions:has(#cancelCapture){position:relative;height:0;margin:0}
+#studio.inBooth #cancelCapture{position:absolute;top:-66px;left:calc(50% + 64px)}
+@media(max-height:740px){#studio.inBooth .frame{width:min(94%,max(150px,100dvh - 452px))}}
