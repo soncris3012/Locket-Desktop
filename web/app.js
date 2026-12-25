@@ -729,7 +729,7 @@ filterButton.onclick=()=>{
 }
 search.oninput=drawPeople
 document.addEventListener('click',e=>{if(!$('filterBar').contains(e.target))closeChooser()})
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!chooser.hidden){closeChooser();filterButton.focus()}})
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!chooser.hidden){e.preventDefault();closeChooser();filterButton.focus()}})
 
 let clipsOnly=false,gridY=0,selectedTile=null
 const focusPost=$('focusPost')
@@ -882,7 +882,7 @@ $('shutter').onclick=()=>openTab('camera')
 $('inbox').onclick=()=>openTab('chat')
 $('clips').onclick=()=>{clipsOnly=!clipsOnly;$('clips').setAttribute('aria-pressed',String(clipsOnly));openTab('photos')}
 document.addEventListener('keydown',e=>{
- if(document.querySelector('dialog[open]')||!selectedTile||!chooser.hidden||$('settings').open||e.target.closest('input,video'))return
+ if(e.defaultPrevented||e.altKey||e.metaKey||e.ctrlKey||e.shiftKey||document.querySelector('dialog[open]')||!selectedTile||!chooser.hidden||$('settings').open||e.target.closest('input,textarea,select,video,[contenteditable]'))return
  if(e.key==='Escape')leavePost()
  if(['ArrowRight','ArrowDown'].includes(e.key)){e.preventDefault();stepFeed(1)}
  if(['ArrowLeft','ArrowUp'].includes(e.key)){e.preventDefault();stepFeed(-1)}
