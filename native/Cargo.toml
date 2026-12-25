@@ -1,0 +1,20 @@
+[package]
+name = "sona-native"
+version = "0.1.0"
+edition = "2021"
+default-run = "sona-native"
+
+[dependencies]
+eframe = { version = "0.31.1", default-features = false, features = ["default_fonts", "glow", "x11"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+reqwest = {version="0.12",default-features=false,features=["native-tls","blocking","json"]}
+serde_json = "1"
+chrono = "0.4"
+uuid = {version="1",features=["v4"]}
+base64 = "0.22"
+url = "2"
+rfd = "0.15"
+tempfile = "3"
+
+[target.'cfg(any(windows, target_os="macos"))'.dependencies]
+keyring = { version = "3.6", features = ["apple-native", "windows-native"] }
