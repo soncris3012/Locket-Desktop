@@ -221,3 +221,17 @@ body:has(#privacy:not([hidden])) #login{padding-bottom:260px}
 .emojiTray button{padding:0;min-width:0;height:48px;background:#323033;border:0;border-radius:0;font-size:23px}
 .emojiTray button:is(:first-child,:nth-child(7)){border-radius:14px 0 0 14px}
 .emojiTray button:is(:last-child,:nth-child(6)){border-radius:0 14px 14px 0}
+
+/* Camera */
+#studio{--rim:#ffd452;background:#101012;color:white;border-radius:30px;padding:14px;box-sizing:border-box}
+#studio .frame{background:#212125;outline:3px solid var(--rim);outline-offset:1px;width:min(96%,50vh)}
+#studio .cameraTools,#studio .actions{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;margin:12px 0}
+#studio .cameraTools{margin:0 0 16px}
+#studio button:not(#snap,#send,#start){background:#ffffff17;color:white;border-radius:30px;padding:10px 14px}
+#studio #rim{color:var(--rim)}
+#studio #mic[aria-pressed=true],#studio #cancelCapture{color:#ffa6be;background:#582339}
+#shell #studio #snap{border-radius:50%;outline:4px solid var(--rim);border:5px solid #101012;background:white;width:72px;height:72px;flex-shrink:0}
+#studio #send,#studio #start{border-radius:32px;background:#ffda52;color:#201908}
+#studio #draft input{background:#28282e;color:white;margin-bottom:12px;text-align:center}
+#studio #feedback{color:#f4dcee}
+@media(max-width:520px){#studio{padding:10px 6px}#studio button:not(#snap,#send,#start){font-size:12px;padding:10px}#studio #pick{max-width:100px}}
