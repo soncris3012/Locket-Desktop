@@ -46,30 +46,65 @@ struct Home: View {
     @State private var endEarly=false
     @State private var recordedURL:URL?
 
+    @State private var boothFrames:[CGImage]=[]
     func startBooth() {
-        guard pending==nil, cam.frame != nil, !recording, boothIndex==0, seconds==0 else {return}
+        guard pending==nil,cam.frame != nil,!recording,boothIndex==0,seconds==0 else{return}
         countdown?.cancel()
+        boothFrames=[]
         boothIndex=1
-        countdown=Task { @MainActor in
-            defer {boothIndex=0; seconds=0}
-            guard let sheet=CGContext(data:nil,width:1080,height:1080,bitsPerComponent:8,bytesPerRow:0,
-                                      space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.noneSkipLast.rawValue)
+    }
+    func resetBooth(){
+        countdown?.cancel()
+        boothFrames=[]
+        boothIndex=0
+        seconds=0
+    }
+    private var boothStrip:some View {
+        HStack(spacing:9) {
+            ForEach(0..<4,id:\.self) { i in
+                Button {boothIndex=i+1} label:{
+                    ZStack {
+                        Color.white.opacity(0.08)
+                        if i<boothFrames.count {
+                            Image(decorative:boothFrames[i],scale:1).resizable().scaledToFill()
+                        } else {Text(String(i+1))}
+                    }.frame(width:60,height:60).clipShape(RoundedRectangle(cornerRadius:13))
+                    .overlay(RoundedRectangle(cornerRadius:13).stroke(i+1==boothIndex ? rim:Color.white.opacity(0.25),lineWidth:2))
+                }.buttonStyle(.plain).disabled(seconds>0 || i>boothFrames.count)
+                .accessibilityLabel(i<boothFrames.count ? "Chụp lại ảnh "+String(i+1):"Ô ảnh "+String(i+1))
+            }
+        }
+    }
+    func boothShutter(){
+        if seconds>0 {countdown?.cancel();seconds=0;return}
+        if boothIndex==5 {
+            guard boothFrames.count==4,let sheet=CGContext(data:nil,width:1080,height:1080,bitsPerComponent:8,bytesPerRow:0,
+                space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.noneSkipLast.rawValue)
             else {db.error="Không tạo được ảnh ghép.";return}
             sheet.setFillColor(CGColor(gray:1,alpha:1))
             sheet.fill(CGRect(x:0,y:0,width:1080,height:1080))
-            for index in 0..<4 {
-                boothIndex=index+1
-                for n in [2,1] {
-                    seconds=n
-                    do {try await Task.sleep(for:.seconds(1))} catch {return}
-                }
-                guard !Task.isCancelled, let frame=cam.frame else {return}
+            for (index,frame) in boothFrames.enumerated() {
                 let x=12+(index%2)*534, y=546-(index/2)*534
                 sheet.draw(frame,in:CGRect(x:CGFloat(x),y:CGFloat(y),width:522,height:522))
             }
             account.receipt=nil
             pending=sheet.makeImage()
-            cam.stop()
+            stop()
+            return
+        }
+        let i=boothIndex-1
+        seconds=3
+        countdown=Task { @MainActor in
+            for n in [3,2,1] {
+                guard !Task.isCancelled else {return}
+                seconds=n
+                do {try await Task.sleep(for:.seconds(1))} catch {return}
+            }
+            guard !Task.isCancelled else {return}
+            seconds=0
+            guard let frame=cam.frame else {return}
+            if i==boothFrames.count {boothFrames.append(frame)} else {boothFrames[i]=frame}
+            boothIndex=boothFrames.count+1
         }
     }
 
@@ -282,7 +317,7 @@ struct Home: View {
             }
         }.frame(height:46)
     }
-    func stop() {draftPlayer?.pause();countdown?.cancel();seconds=0;cam.stop()}
+    func stop() {draftPlayer?.pause();resetBooth();cam.stop()}
     func pick() {
         stop()
         let panel = NSOpenPanel()
@@ -317,7 +352,7 @@ struct Home: View {
     }
     func shutter() {
         if recording {endEarly=true;return}
-        if boothIndex>0 {countdown?.cancel();return}
+        if boothIndex>0 {boothShutter();return}
         if clip != nil {draftPlayer?.pause();if account.receipt==nil && account.signed {reviewPost=true};return}
         if let pending {
             do {try db.add(pending,caption:caption); account.receipt=nil;clearClip();self.pending=nil;caption="";month=Date();localCalendar=true;tab=0} catch {db.error=error.localizedDescription}
@@ -358,6 +393,7 @@ struct Home: View {
                     }
                 }.frame(width:side,height:side).clipShape(RoundedRectangle(cornerRadius:side*0.155)).overlay(RoundedRectangle(cornerRadius:side*0.155).stroke(rim,lineWidth:3)).position(x:g.size.width/2,y:g.size.height/2)
             }
+            if boothIndex>0 {boothStrip}
             if pending != nil && account.receipt == nil {HStack {
                 TextField("Thêm chú thích…",text:$caption).textFieldStyle(.plain).pill()
                 Menu("♡"){
@@ -371,7 +407,7 @@ struct Home: View {
                 Spacer()
                 Button(action:shutter) {
                     Circle().fill(.white).frame(width:67,height:67).padding(6).overlay(Circle().stroke(palettes[style][2],lineWidth:4))
-                        .overlay(Image(systemName:pending == nil ? (recording ? "stop.fill":(seconds>0 ? "xmark":"camera.fill")):"checkmark").font(.title).foregroundStyle(.purple))
+                        .overlay(Image(systemName:pending == nil && boothIndex != 5 ? (recording ? "stop.fill":(seconds>0 ? "xmark":"camera.fill")):"checkmark").font(.title).foregroundStyle(.purple))
                 }.help(pending == nil ? "Mở camera hoặc chụp":"Lưu ảnh")
                 Spacer()
                 Button {stop();account.receipt=nil;clearClip();pending=nil;caption=""} label:{Image(systemName:"xmark.circle").font(.title).frame(width:62,height:50)}.disabled(pending == nil && cam.frame == nil && cam.status.isEmpty).help("Hủy ảnh và tắt camera")
@@ -406,8 +442,8 @@ struct Home: View {
                         Button("Dừng · "+String(elapsed)+"/30s"){endEarly=true}.pill(.red)
                         Text(microphone ? "Micro bật":"Không thu âm").font(.caption)
                     } else if boothIndex>0 {
-                        Text("Photobooth · "+String(boothIndex)+"/4")
-                        Button("Hủy"){countdown?.cancel()}.pill()
+                        Text(boothIndex==5 ? "Ghép 4 ảnh · Chọn ô để chụp lại":"Chụp ảnh "+String(boothIndex)+"/4 · 3s")
+                        Button("Hủy"){resetBooth()}.pill()
                     } else {
                         captureOptions
                     }

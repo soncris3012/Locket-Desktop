@@ -55,4 +55,4 @@ Khi kiểm thử bản phát hành, kiểm tra quyền camera từ chối và đ
 
 ## Photobooth và quay 30 giây
 
-Vào Camera, bật thiết bị và chọn Photobooth 2×2. Sona đếm hai giây trước mỗi ảnh rồi tạo một ảnh vuông 1080 × 1080. Nút Hủy bỏ cả lượt chụp. Chọn Quay 30 giây để thu video vuông 720p (mặc định tắt micro, trên Windows nhập tên micro DirectShow khi bật), nhấn Dừng quay để kết thúc sớm. Cần FFmpeg có bộ mã hóa libx264 và ffprobe để kiểm tra tệp. Xem trước và xác nhận riêng trước khi đăng. Máy chủ có thể áp dụng giới hạn khác cho từng tài khoản.
+Vào Camera, bật thiết bị và chọn Photobooth 2×2. Bấm chụp khi đã căn xong từng ảnh. Sona đếm 3 giây, hiển thị ảnh và chờ bạn. Chọn ô bất kỳ để chụp lại, sau đó nhấn Ghép 4 ảnh để tạo ảnh vuông 1080 × 1080. Nút Hủy bỏ cả lượt chụp. Chọn Quay 30 giây để thu video vuông 720p (mặc định tắt micro, trên Windows nhập tên micro DirectShow khi bật), nhấn Dừng quay để kết thúc sớm. Cần FFmpeg có bộ mã hóa libx264 và ffprobe để kiểm tra tệp. Xem trước và xác nhận riêng trước khi đăng. Máy chủ có thể áp dụng giới hạn khác cho từng tài khoản.

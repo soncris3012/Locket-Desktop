@@ -689,21 +689,81 @@ impl App {
                             return;
                         }
                         match mode {
-                            Mode::Booth { next, frames } => {
-                                let left = next.saturating_duration_since(Instant::now());
-                                ui.label(format!(
-                                    "Photobooth · {}/4 · {}s",
-                                    frames.len() + 1,
-                                    left.as_secs() + 1
-                                ));
-                                if left.is_zero() {
-                                    frames.push(raw.clone());
-                                    *next = Instant::now() + Duration::from_secs(2);
-                                    if frames.len() == 4 {
+                            Mode::Booth {
+                                next,
+                                selected,
+                                frames,
+                                previews,
+                            } => {
+                                let side = ((ui.available_width() - 36.) / 4.).clamp(28., 72.);
+                                ui.horizontal(|ui| {
+                                    for i in 0..4 {
+                                        let button = if let Some(tex) = previews.get(i) {
+                                            egui::Button::image(egui::Image::new((
+                                                tex.id(),
+                                                egui::vec2(side - 10., side - 10.),
+                                            )))
+                                        } else {
+                                            egui::Button::new((i + 1).to_string())
+                                        };
+                                        if ui
+                                            .add_enabled(
+                                                next.is_none() && i <= frames.len(),
+                                                button
+                                                    .selected(*selected == i)
+                                                    .min_size(egui::vec2(side, side)),
+                                            )
+                                            .clicked()
+                                        {
+                                            *selected = i;
+                                        }
+                                    }
+                                });
+                                if let Some(deadline) = *next {
+                                    let left = deadline.saturating_duration_since(Instant::now());
+                                    if left.is_zero() {
+                                        let preview = self.ctx.load_texture(
+                                            "booth",
+                                            egui::ColorImage::from_rgb([720, 720], raw),
+                                            Default::default(),
+                                        );
+                                        if *selected == frames.len() {
+                                            frames.push(raw.clone());
+                                            previews.push(preview);
+                                        } else {
+                                            frames[*selected] = raw.clone();
+                                            previews[*selected] = preview;
+                                        }
+                                        *selected = frames.len();
+                                        *next = None;
+                                    } else if ui
+                                        .button(format!(
+                                            "Ảnh {}/4 · {}s · Dừng đếm",
+                                            *selected + 1,
+                                            left.as_secs() + 1
+                                        ))
+                                        .clicked()
+                                    {
+                                        *next = None;
+                                    }
+                                } else if *selected == 4 {
+                                    if ui.button("Ghép 4 ảnh").clicked() {
                                         let photos = std::mem::take(frames);
                                         self.studio.capture = None;
                                         self.studio.camera = None;
                                         self.run(move |_| capture::booth(photos), Self::set_draft);
+                                    }
+                                } else {
+                                    let action = if *selected < frames.len() {
+                                        "Chụp lại"
+                                    } else {
+                                        "Chụp"
+                                    };
+                                    if ui
+                                        .button(format!("{action} ảnh {}/4 · 3s", *selected + 1))
+                                        .clicked()
+                                    {
+                                        *next = Some(Instant::now() + Duration::from_secs(3));
                                     }
                                 }
                             }
@@ -730,7 +790,9 @@ impl App {
                     }
                     if ui.button("Photobooth 2×2").clicked() {
                         self.studio.capture = Some(Mode::Booth {
-                            next: Instant::now() + Duration::from_secs(2),
+                            next: None,
+                            selected: 0,
+                            previews: vec![],
                             frames: vec![],
                         });
                         return;

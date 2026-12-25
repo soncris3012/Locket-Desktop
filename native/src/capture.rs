@@ -29,7 +29,12 @@ pub fn booth(frames: Vec<Vec<u8>>) -> Res<media::Draft> {
     media::crop(DynamicImage::ImageRgb8(sheet), None)
 }
 pub enum Mode {
-    Booth { next: Instant, frames: Vec<Vec<u8>> },
+    Booth {
+        next: Option<Instant>,
+        selected: usize,
+        frames: Vec<Vec<u8>>,
+        previews: Vec<eframe::egui::TextureHandle>,
+    },
     Movie(Recording),
 }
 pub struct Recording {
