@@ -47,7 +47,7 @@ public final class MainActivity extends Activity {
         t.setGravity(Gravity.CENTER);t.setPadding(dp(6),dp(9),dp(6),dp(9));return t;
     }
     TextView button(String title,Runnable action){
-        TextView t=text(title,15);t.setTypeface(Typeface.DEFAULT_BOLD);t.setMinHeight(dp(48));t.setPadding(dp(12),dp(10),dp(12),dp(10));
+        TextView t=text(title,15);t.setTypeface(Typeface.DEFAULT_BOLD);t.setMinWidth(dp(48));t.setMinHeight(dp(48));t.setPadding(dp(12),dp(10),dp(12),dp(10));
         bg(t,PANEL,24);t.setOnClickListener(v->action.run());return t;
     }
     EditText input(String hint){
@@ -316,8 +316,17 @@ public final class MainActivity extends Activity {
         TextView close=button("Đóng",dialog::dismiss);panel.addView(close);
         ImageView frame=new ImageView(this);frame.setScaleType(ImageView.ScaleType.CENTER_CROP);
         bg(frame,PANEL,48);frame.setClipToOutline(true);
-        int side=Math.min(getResources().getDisplayMetrics().widthPixels,Math.max(dp(100),getResources().getDisplayMetrics().heightPixels-dp(260)));
-        panel.addView(frame,side,side);
+        FrameLayout stage=new FrameLayout(this);
+        flex(panel,stage);
+        stage.addView(frame,new FrameLayout.LayoutParams(0,0,Gravity.CENTER));
+        stage.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
+            int side=Math.max(0,Math.min(r-l,b-t));
+            ViewGroup.LayoutParams params=frame.getLayoutParams();
+            if(params.width!=side||params.height!=side){
+                params.width=params.height=side;
+                frame.setLayoutParams(params);
+            }
+        });
         TextView date=text("",17);panel.addView(date);
         LinearLayout controls=box(true);panel.addView(controls);
         class Player implements Runnable{
@@ -337,7 +346,12 @@ public final class MainActivity extends Activity {
                     long ms=raw.contains("T")?java.time.Instant.parse(raw).toEpochMilli():Long.parseLong(raw);
                     label=android.text.format.DateFormat.format("dd/MM/yyyy",ms<100000000000L?ms*1000:ms).toString();
                 }catch(Exception ignored){}
-                date.setText(label+"   ·   "+(index+1)+" / "+list.size());
+                date.setText((label.isEmpty()?"":label+"   ·   ")+(index+1)+" / "+list.size());
+                controls.getChildAt(0).setEnabled(index>0);
+                controls.getChildAt(0).setAlpha(index>0?1f:0.35f);
+                controls.getChildAt(2).setEnabled(index+1<list.size());
+                controls.getChildAt(2).setAlpha(index+1<list.size()?1f:0.35f);
+                toggle.setContentDescription(index==list.size()-1?"Xem lại":paused?"Tiếp tục":"Tạm dừng");
                 toggle.setText(index==list.size()-1?"↻":paused?"▶":"Ⅱ");
                 if(!paused&&index<list.size()-1)frame.postDelayed(this,2000);
             }
@@ -349,6 +363,8 @@ public final class MainActivity extends Activity {
         controls.addView(button("‹",()->{if(player.index>0){player.index--;player.render();}}));
         controls.addView(player.toggle);
         controls.addView(button("›",()->{if(player.index+1<list.size()){player.index++;player.render();}}));
+        controls.getChildAt(0).setContentDescription("Ảnh trước");
+        controls.getChildAt(2).setContentDescription("Ảnh sau");
         dialog.setContentView(panel);
         dialog.setOnDismissListener(d->frame.removeCallbacks(player));
         dialog.show();player.render();
@@ -382,8 +398,8 @@ public final class MainActivity extends Activity {
             flex(body,video);video.setVideoURI(Uri.parse(src));video.start();
         }
         String caption=first(m,"caption");
-        if(!caption.isEmpty()){TextView label=text(caption,16);label.setMaxLines(3);body.addView(label);}
-        LinearLayout nav=box(true);TextView who=text("",17);name(who,uid(m));
+        if(!caption.isEmpty()){TextView label=text(caption,16);label.setMaxLines(3);label.setEllipsize(android.text.TextUtils.TruncateAt.END);body.addView(label);}
+        LinearLayout nav=box(true);TextView who=text("",17);who.setMaxLines(1);who.setEllipsize(android.text.TextUtils.TruncateAt.END);name(who,uid(m));
         nav.addView(button("‹ Trước",()->{if(position>0){position--;detail();}}));flex(nav,who);
         nav.addView(button("Sau ›",()->{if(position+1<rows.size()){position++;detail();}else toast("Quay về lưới để tải thêm ảnh.");}));
         body.addView(nav,-1,-2);
