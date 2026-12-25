@@ -188,10 +188,22 @@ class Desktop(CameraBase):
     def test_booth(self):
         self.open_fake_camera()
         self.find("#booth").click()
-        for color in ('red', 'lime', 'blue', 'yellow'):
+        self.p.clock.fast_forward(15000)
+        expect(self.find("#boothSlots canvas")).to_have_count(0)
+        for n, color in enumerate(('red', 'lime', 'blue', 'red')):
             self.p.evaluate("color=>paint(color)", color)
             self.p.wait_for_timeout(130)
-            self.p.clock.fast_forward(2050)
+            self.find("#snap").click()
+            expect(self.find("#boothCount")).to_have_text("3")
+            self.p.clock.fast_forward(3100)
+            self.p.clock.fast_forward(12000)
+            expect(self.find("#boothSlots canvas")).to_have_count(n+1)
+        self.p.get_by_label("Chụp lại ảnh 4").click()
+        self.p.evaluate("paint('yellow')")
+        self.p.wait_for_timeout(150)
+        self.find("#snap").click()
+        self.p.clock.fast_forward(3100)
+        self.p.get_by_label("Ghép 4 ảnh").click()
         expect(self.find("#draft")).to_be_visible()
         pixels = self.find("#studio canvas").evaluate("""c => [270,810].flatMap(y =>
           [270,810].map(x => Array.from(c.getContext('2d').getImageData(x,y,1,1).data)
@@ -222,7 +234,13 @@ class Desktop(CameraBase):
     def test_cancel_capture(self):
         self.open_fake_camera()
         self.find("#booth").click()
+        self.find("#snap").click()
+        self.p.clock.fast_forward(1000)
+        self.find("#snap").click()
+        self.p.clock.fast_forward(6000)
+        expect(self.find("#boothSlots canvas")).to_have_count(0)
         self.find("#cancelCapture").click()
+        expect(self.find("#boothTray")).to_be_hidden()
         self.find("#record30").click()
         self.find("#cancelCapture").click()
         self.p.clock.fast_forward(31000)

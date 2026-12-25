@@ -387,6 +387,7 @@ function releaseCapture(){
  mic.disabled=false
  const old=capture
  capture=null
+ old?.closeBooth?.()
  if(old){
   clearInterval(old.timer)
   clearTimeout(old.limit)
@@ -421,23 +422,74 @@ function drawSquare(context,x,y,size){
 }
 booth.onclick=()=>{
  if(capture||!video.srcObject)return
- const sheet=document.createElement('canvas'),g=sheet.getContext('2d')
- sheet.width=sheet.height=1080
- g.fillStyle='#fff';g.fillRect(0,0,1080,1080)
- const job=beginCapture(false)
- let n=0,next=job.start+2000
- function tick(){
-  if(capture!==job)return
-  const now=performance.now()
-  if(now>=next){
-   try{drawSquare(g,12+(n%2)*534,12+Math.floor(n/2)*534,522)}
-   catch(e){releaseCapture();feedback.textContent=e.message;return}
-   if(++n===4){crop(sheet,1080,1080,false);feedback.textContent='Photobooth · 4 ảnh';return}
-   next=now+2000
-  }
-  feedback.textContent='Photobooth · '+(n+1)+'/4 · '+Math.ceil((next-now)/1000)+'s'
+ const job=beginCapture(false), shots=[], slots=$('boothSlots'), snap=$('snap')
+ const count=$('boothCount'), hint=$('boothHint')
+ let selected=0
+ $('studio').classList.add('inBooth')
+ $('boothTray').hidden=false
+ snap.disabled=false
+ feedback.textContent=''
+ const buttons=Array.from({length:4},(_,i)=>{
+  const button=document.createElement('button')
+  button.onclick=()=>{selected=i;render()}
+  slots.append(button)
+  return button
+ })
+ function render(){
+  const ready=selected===4
+  const label=ready?'Ghép 4 ảnh':(shots[selected]?'Chụp lại':'Chụp')+' ảnh '+(selected+1)+'/4'
+  snap.setAttribute('aria-label',label)
+  snap.textContent=ready?'✓':''
+  hint.textContent=label+(ready?' · Chọn ảnh để chụp lại':' · Bấm nút tròn khi sẵn sàng')
+  buttons.forEach((button,i)=>{
+   button.replaceChildren(shots[i]||String(i+1))
+   button.disabled=i>shots.length
+   button.setAttribute('aria-pressed',String(i===selected))
+   button.setAttribute('aria-label',(shots[i]?'Chụp lại ảnh ':'Ô ảnh ')+(i+1))
+  })
  }
- job.timer=setInterval(tick,100);tick()
+ job.closeBooth=()=>{
+  $('studio').classList.remove('inBooth')
+  $('boothTray').hidden=count.hidden=true
+  slots.replaceChildren()
+  snap.textContent=''
+  snap.setAttribute('aria-label','Chụp ảnh')
+ }
+ job.shoot=()=>{
+  if(job.timer){
+   clearInterval(job.timer);job.timer=null;count.hidden=true;render();return
+  }
+  if(selected===4){
+   const sheet=document.createElement('canvas'),g=sheet.getContext('2d')
+   sheet.width=sheet.height=1080
+   g.fillStyle='#fff';g.fillRect(0,0,1080,1080)
+   shots.forEach((shot,i)=>g.drawImage(shot,12+(i%2)*534,12+Math.floor(i/2)*534))
+   crop(sheet,1080,1080,false)
+   feedback.textContent='Photobooth · 4 ảnh'
+   return
+  }
+  buttons.forEach(button=>button.disabled=true)
+  snap.textContent='×'
+  snap.setAttribute('aria-label','Dừng đếm ngược')
+  hint.textContent='Đang chụp ảnh '+(selected+1)+'/4'
+  const deadline=performance.now()+3000
+  count.hidden=false;count.textContent='3'
+  job.timer=setInterval(()=>{
+   if(capture!==job)return
+   const left=deadline-performance.now()
+   if(left>0){count.textContent=Math.ceil(left/1000);return}
+   clearInterval(job.timer);job.timer=null;count.hidden=true
+   const shot=document.createElement('canvas')
+   shot.width=shot.height=522
+   try{drawSquare(shot.getContext('2d'),0,0,522)}
+   catch(e){render();feedback.textContent=e.message;return}
+   shots[selected]=shot
+   buttons[selected].animate([{opacity:.25},{opacity:1}],350)
+   selected=shots.length
+   render()
+  },100)
+ }
+ render()
 }
 record.onclick=async()=>{
  if(capture){capture.finish?.();return}
@@ -558,7 +610,7 @@ function crop(source,w,h,mirror){
  stopCamera()
  feedback.textContent=''
 }
-$('snap').onclick=()=>crop(video,video.videoWidth,video.videoHeight,video.classList.contains('mirror'))
+$('snap').onclick=()=>capture?.shoot?capture.shoot():crop(video,video.videoWidth,video.videoHeight,video.classList.contains('mirror'))
 $('pick').onclick=()=>$('file').click()
 $('file').onchange=async e=>{
  const file=e.target.files[0]
