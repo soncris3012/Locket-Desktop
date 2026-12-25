@@ -367,7 +367,133 @@ function discardClip(){
  clipPreview.hidden=true
  clipFile=null
 }
+const booth=$('booth'),record=$('record30'),cancelCapture=$('cancelCapture')
+let capture=null
+const mic=$('mic')
+mic.onclick=()=>{
+ const on=mic.getAttribute('aria-pressed')!=='true'
+ mic.setAttribute('aria-pressed',String(on))
+ mic.textContent=on?'Micro bật':'Micro tắt'
+}
+const rims=[['Vàng','#ffd452'],['Hồng','#ff96bf'],['Bạc hà','#7ce7cf'],['Trắng','#fff']]
+let rimIndex=0
+$('rim').onclick=()=>{
+ rimIndex=(rimIndex+1)%rims.length
+ const [label,color]=rims[rimIndex]
+ $('rim').textContent='Khung · '+label
+ $('studio').style.setProperty('--rim',color)
+}
+function releaseCapture(){
+ mic.disabled=false
+ const old=capture
+ capture=null
+ if(old){
+  clearInterval(old.timer)
+  clearTimeout(old.limit)
+  if(old.rec?.state==='recording')old.rec.stop()
+  old.stream?.getTracks().forEach(t=>t.stop())
+ }
+ if(old)$('pick').disabled=$('snap').disabled=$('flip').disabled=false
+ record.textContent='Quay 30 giây'
+ booth.hidden=record.hidden=video.hidden
+ record.disabled=false
+ cancelCapture.hidden=true
+}
+function beginCapture(movie){
+ const job={start:performance.now()}
+ mic.disabled=true
+ capture=job
+ $('pick').disabled=$('snap').disabled=$('flip').disabled=true
+ cancelCapture.hidden=false
+ booth.hidden=true
+ record.hidden=!movie
+ return job
+}
+cancelCapture.onclick=()=>{releaseCapture();feedback.textContent='Đã hủy'}
+function drawSquare(context,x,y,size){
+ const w=video.videoWidth,h=video.videoHeight,side=Math.min(w,h)
+ if(!side||video.readyState<2)throw Error('Camera chưa sẵn sàng.')
+ context.save()
+ context.translate(x,y)
+ if(video.classList.contains('mirror')){context.translate(size,0);context.scale(-1,1)}
+ context.drawImage(video,(w-side)/2,(h-side)/2,side,side,0,0,size,size)
+ context.restore()
+}
+booth.onclick=()=>{
+ if(capture||!video.srcObject)return
+ const sheet=document.createElement('canvas'),g=sheet.getContext('2d')
+ sheet.width=sheet.height=1080
+ g.fillStyle='#fff';g.fillRect(0,0,1080,1080)
+ const job=beginCapture(false)
+ let n=0,next=job.start+2000
+ function tick(){
+  if(capture!==job)return
+  const now=performance.now()
+  if(now>=next){
+   try{drawSquare(g,12+(n%2)*534,12+Math.floor(n/2)*534,522)}
+   catch(e){releaseCapture();feedback.textContent=e.message;return}
+   if(++n===4){crop(sheet,1080,1080,false);feedback.textContent='Photobooth · 4 ảnh';return}
+   next=now+2000
+  }
+  feedback.textContent='Photobooth · '+(n+1)+'/4 · '+Math.ceil((next-now)/1000)+'s'
+ }
+ job.timer=setInterval(tick,100);tick()
+}
+record.onclick=async()=>{
+ if(capture){capture.finish?.();return}
+ const sound=mic.getAttribute('aria-pressed')==='true'
+ const mime=window.MediaRecorder?.isTypeSupported&&[sound?'video/mp4;codecs=avc1.42E01E,mp4a.40.2':'video/mp4;codecs=avc1.42E01E','video/mp4'].find(x=>MediaRecorder.isTypeSupported(x))
+ if(!mime||!canvas.captureStream){feedback.textContent='Trình duyệt chưa hỗ trợ quay MP4. Chọn tệp MP4 có sẵn.';return}
+ const job=beginCapture(true),parts=[]
+ const surface=document.createElement('canvas'),g=surface.getContext('2d')
+ surface.width=surface.height=720
+ const fail=()=>{if(capture===job){releaseCapture();feedback.textContent='Không quay được MP4. Thử lại hoặc chọn video có sẵn.'}}
+ try{
+  drawSquare(g,0,0,720)
+  job.stream=surface.captureStream(24)
+  if(sound){
+   feedback.textContent='Đang chờ quyền micro…'
+   let audio
+   try{audio=await navigator.mediaDevices.getUserMedia({audio:true})}
+   catch{
+    if(capture===job){releaseCapture();feedback.textContent='Không mở được micro. Kiểm tra quyền hoặc tắt micro.'}
+    return
+   }
+   if(capture!==job){audio.getTracks().forEach(t=>t.stop());return}
+   audio.getAudioTracks().forEach(t=>job.stream.addTrack(t))
+   if(!job.stream.getAudioTracks().length){fail();return}
+  }
+  const rec=job.rec=new MediaRecorder(job.stream,{mimeType:mime,videoBitsPerSecond:1800000})
+  job.finish=()=>{
+   if(capture!==job||rec.state!=='recording')return
+   clearInterval(job.timer);clearTimeout(job.limit)
+   record.disabled=true
+   rec.stop()
+  }
+  rec.ondataavailable=e=>{if(capture===job&&e.data.size)parts.push(e.data)}
+  rec.onerror=fail
+  rec.onstop=()=>{
+   if(capture!==job)return
+   const file=new File(parts,'Sona.mp4',{type:'video/mp4'})
+   if(!file.size){fail();return}
+   acceptFile(file,true,sound)
+  }
+  rec.start()
+  job.start=performance.now()
+  record.textContent='Dừng quay'
+  job.limit=setTimeout(job.finish,29900)
+  job.timer=setInterval(()=>{
+   if(capture!==job)return
+   const elapsed=performance.now()-job.start
+   if(elapsed>=29900){job.finish();return}
+   try{drawSquare(g,0,0,720)}catch{fail();return}
+   feedback.textContent='Đang quay · '+Math.floor(elapsed/1000)+'/30s · '+(sound?'Micro bật':'Không thu âm')
+  },42)
+ }catch{fail()}
+}
+
 function stopCamera(){
+ releaseCapture();booth.hidden=record.hidden=true
  if(!clipPreview.hidden)clipPreview.pause()
  generation++
  video.srcObject?.getTracks().forEach(t=>t.stop())
@@ -410,7 +536,7 @@ async function startCamera(){
   video.hidden=false
   await video.play()
   if(seq!==generation)return
-  $('snap').hidden=$('flip').hidden=false
+  booth.hidden=record.hidden=$('snap').hidden=$('flip').hidden=false
   $('start').hidden=true
   feedback.textContent=''
  }catch{
@@ -438,6 +564,9 @@ $('file').onchange=async e=>{
  const file=e.target.files[0]
  if(!file)return
  e.target.value=''
+ await acceptFile(file,false)
+}
+async function acceptFile(file,recorded,sound=false){
  stopCamera()
  clearDraft()
  if(file.type.startsWith('video/')||/\.mp4$/i.test(file.name)){
@@ -456,11 +585,11 @@ $('file').onchange=async e=>{
     clipPreview.src=URL.createObjectURL(file)
    })
    if(seq!==generation)return
-   if(!(clipPreview.duration>0&&clipPreview.duration<=10&&clipPreview.videoWidth))throw Error('Chọn video MP4 tối đa 10 giây.')
+   if(!(clipPreview.duration>0&&(clipPreview.duration<=30 || (recorded && clipPreview.duration===Infinity))&&clipPreview.videoWidth))throw Error('Chọn video MP4 tối đa 30 giây.')
    crop(clipPreview,clipPreview.videoWidth,clipPreview.videoHeight,false)
    clipFile=file.slice(0,file.size,'video/mp4')
    clipPreview.hidden=false
-   feedback.textContent='MP4 · '+clipPreview.duration.toFixed(1)+' giây · Gửi tệp gốc kèm âm thanh và siêu dữ liệu nếu có.'
+   feedback.textContent=recorded?(sound?'MP4 · Micro bật':'MP4 · Video không thu âm'):'MP4 · '+clipPreview.duration.toFixed(1)+' giây · Gửi tệp gốc kèm âm thanh và siêu dữ liệu nếu có.'
   }catch(err){if(seq===generation){clearDraft();feedback.textContent=explain(err)}}
   return
  }
@@ -493,7 +622,7 @@ async function webp(){
 }
 function lock(value){
  sending=value
- for(const id of ['pick','reset','caption','send','check','done'])$(id).disabled=value||!!pending&&!['check','done'].includes(id)
+ for(const id of ['pick','reset','caption','privateSave','stampDay','stampTime','stampHeart','send','check','done'])$(id).disabled=value||!!pending&&!['check','done'].includes(id)
 }
 function complete(){
  clearDraft()
@@ -514,6 +643,25 @@ async function verify(){
  $('check').hidden=$('done').hidden=false
 }
 $('check').onclick=async()=>{lock(true);try{await verify()}finally{lock(false)}}
+function addCaption(text){
+ const input=$('caption')
+ input.value=[input.value,text].filter(Boolean).join(' ').slice(0,120)
+}
+$('stampTime').onclick=()=>addCaption(new Date().toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'}))
+$('stampDay').onclick=()=>addCaption(new Date().toLocaleDateString('vi-VN'))
+$('stampHeart').onclick=()=>addCaption('♡')
+$('privateSave').onclick=async()=>{
+ if(sending||pending||canvas.hidden)return
+ const movie=clipFile
+ try{
+  const blob=movie||await webp(), link=document.createElement('a')
+  link.href=URL.createObjectURL(blob)
+  link.download=movie?'Sona.mp4':'Sona.webp'
+  link.click()
+  setTimeout(()=>URL.revokeObjectURL(link.href),60000)
+  feedback.textContent='Đã yêu cầu tải tệp về máy. Chưa đăng lên Locket.'
+ }catch(e){feedback.textContent=e.message}
+}
 $('send').onclick=async()=>{
  if(sending||pending||canvas.hidden||!confirm(clipFile?'Đăng video gốc, gồm cả âm thanh nếu có, cho tất cả bạn bè trên Locket?':'Đăng ảnh này cho tất cả bạn bè trên Locket?'))return
  generation++
@@ -891,7 +1039,7 @@ document.addEventListener('keydown',e=>{
 function feedEnabled(target){
  if(!session||!chooser.hidden||document.querySelector('dialog[open]')||
     target.closest?.('input,textarea,select,.viewerList,.replyBar'))return false
- if(tab==='camera')return canvas.hidden&&!pending&&!sending
+ if(tab==='camera')return !capture&&canvas.hidden&&!pending&&!sending
  const draft=focusPost.querySelector('input')
  return tab==='photos'&&!!selectedTile&&!draft?.value&&!draft?.disabled
 }

@@ -1,4 +1,4 @@
-<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sona · Locket trên web</title><link rel="stylesheet" href="style.css?v=123"><script type="module" src="app.js?v=123"></script><script type="module" src="visit.js"></script><link rel="stylesheet" href="/welcome.css"><meta name="description" content="Xem kỷ niệm, trò chuyện và chia sẻ ảnh Locket trên máy tính với Sona. Dùng trên web hoặc tải cho Mac, Windows và Android."></head>
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sona · Locket trên web</title><link rel="stylesheet" href="style.css?v=124"><script type="module" src="app.js?v=124cam"></script><script type="module" src="visit.js"></script><link rel="stylesheet" href="/welcome.css"><meta name="description" content="Xem kỷ niệm, trò chuyện và chia sẻ ảnh Locket trên máy tính với Sona. Dùng trên web hoặc tải cho Mac, Windows và Android."></head>
 <body><main id="login"><div class="welcome">
 <div class="mast"><div class="brand"><b>♥</b> Sona</div><a href="#install">Tải ứng dụng</a><a href="#auth">Đăng nhập ↗</a></div>
 <div class="showcase"><div class="pitch"><a class="release" href="https://github.com/soncris3012/Locket-Desktop/releases/latest">Sona 1.23 &nbsp; · &nbsp; Android native &nbsp; ↗</a>
@@ -21,10 +21,13 @@
 <p id="status" role="status"></p><div id="people" hidden><button id="chats">Chat Locket</button><button id="friends">Bạn bè</button></div>
 <section id="month" hidden><div class="bar"><button id="prev" aria-label="Tháng trước">‹</button><strong id="period"></strong><button id="next" aria-label="Tháng sau">›</button></div><div id="days"></div></section>
 <section id="studio" hidden>
+<div class="cameraTools"><button id="mic" aria-pressed="false">Micro tắt</button><button id="rim" title="Đổi màu viền xem trước">Khung · Vàng</button></div>
 <div class="frame"><span>♥</span><video muted playsinline hidden></video><canvas hidden></canvas><video id="clipPreview" controls playsinline hidden></video></div>
 <div class="actions"><button id="pick">Chọn ảnh hoặc video</button><input type="file" id="file" accept="image/*,video/mp4,.mp4" hidden>
 <button id="start" aria-label="Bật camera">Bật camera</button><button id="snap" hidden aria-label="Chụp ảnh"></button><button id="flip" hidden>Đổi camera</button><button id="reset" hidden>Chụp lại</button></div>
+<div class="actions"><button hidden id="booth">Photobooth 2×2</button><button hidden id="record30">Quay 30 giây</button><button hidden id="cancelCapture">Hủy</button></div>
 <div id="draft" hidden><input id="caption" maxlength="120" placeholder="Thêm chú thích…" aria-label="Chú thích">
+<div class="cameraTools"><button id="stampTime">Giờ</button><button id="stampDay">Ngày</button><button id="stampHeart">♡</button><button id="privateSave">Lưu riêng trên máy</button></div>
 <button id="send">Đăng cho tất cả bạn bè</button></div>
 <p id="feedback" role="status"></p><button id="check" hidden>Kiểm tra lại</button><button id="done" hidden>Bỏ bản xem trước</button>
 </section><article id="focusPost" hidden></article><div id="view"></div>
