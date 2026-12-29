@@ -324,7 +324,7 @@ struct ActivityButton:View {
         }.frame(width:size,height:size).clipShape(Circle()).overlay(Circle().stroke(.black.opacity(0.5),lineWidth:2))
     }
     var body:some View{
-        Button{pause();opened=true}label:{
+        Button{pause();if !loading {refresh+=1};opened=true}label:{
             HStack(spacing:12){
                 Label("Hoạt động",systemImage:"sparkles").font(.headline)
                 HStack(spacing:-8){ForEach(rows.prefix(5)){row in avatar(row.id,32)}}
@@ -344,7 +344,7 @@ struct ActivityButton:View {
             VStack(spacing:12){
                 Capsule().fill(.secondary).frame(width:36,height:5)
                 ZStack{
-                    Text("Hoạt động").font(.title2.bold())
+                    Text(loading || !note.isEmpty ? "Hoạt động" : "\(rows.filter { $0.viewed }.count) người đã xem").font(.headline)
                     HStack{
                         Button{refresh+=1}label:{Image(systemName:"arrow.clockwise")}.disabled(loading)
                         Spacer()
@@ -362,7 +362,10 @@ struct ActivityButton:View {
                                 VStack(alignment:.leading,spacing:4){
                                     Text(account.names[row.id] ?? "Bạn Locket · "+String(row.id.suffix(5))).font(.headline)
                                     Text(row.viewed ? "Đã xem ✨" : "Đã thả cảm xúc").foregroundStyle(.secondary)
-                                    if let count=row.count {Text("\(count) lượt xem").font(.caption)}
+                                    if row.viewed {
+                                        Text(row.count.map { "\($0) lượt xem" } ?? "Chưa rõ số lượt").font(.caption)
+                                        if row.last == nil && row.observed == nil {Text("Chưa rõ thời gian").font(.caption).foregroundStyle(.secondary)}
+                                    }
                                     if let date=row.last ?? row.observed {Text((row.last==nil ? "Ghi nhận · ":"Lần cuối · ")+date.formatted()).font(.caption).foregroundStyle(.secondary)}
                                 }
                                 Spacer()
