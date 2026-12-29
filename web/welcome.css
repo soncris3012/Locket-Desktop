@@ -64,3 +64,6 @@ body #login{display:block;background:radial-gradient(ellipse at 86% 25%,#35233f,
  #papers{justify-content:center}
  .welcome .pitch h1{font-size:clamp(30px,8vw,50px)}
 }
+
+body #albumLab{padding:0;margin:0;position:fixed;inset:0;border:0;max-width:none;max-height:none;width:100%;height:100dvh;background:#18151c;overflow:auto;overscroll-behavior:contain}
+body:has(#albumLab[open]){overflow:hidden}
