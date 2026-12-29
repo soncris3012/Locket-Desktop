@@ -93,8 +93,9 @@ public final class MainActivity extends Activity {
             bar.addView(button(id==2||id==3?"‹":"↻",()->{if(mode==2||mode==3)back();else open(mode);}));
             TextView head=text(title,19);head.setTypeface(Typeface.DEFAULT_BOLD);head.setSingleLine();flex(bar,head);
             if(id==0)bar.addView(button("▶ Phim",this::reel));
-            bar.addView(button("•••",()->new AlertDialog.Builder(this).setTitle("Sona").setItems(new String[]{"Giao diện và biểu tượng","Đăng xuất"},(d,i)->{
+            bar.addView(button("•••",()->new AlertDialog.Builder(this).setTitle("Sona").setItems(new String[]{"Giao diện và biểu tượng","Studio · Tổng kết, kỷ niệm và xuất album ↗","Đăng xuất"},(d,i)->{
                 if(i==0){looks();return;}
+                if(i==1){memories();return;}
                 if(writing)return;
                 api.logout();api=new Api(this);cache.evictAll();rows.clear();names.clear();chat=peer="";grid=null;adapter=null;login();
             }).show()));root.addView(bar,-1,-2);
@@ -107,10 +108,16 @@ public final class MainActivity extends Activity {
             ((TextView)nav.getChildAt(id==0?0:2)).setTextColor(GOLD);root.addView(nav,-1,-2);
         }
     }
+    void memories(){
+        try{
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://sona-moments.vercel.app/memories.html")));
+        }catch(ActivityNotFoundException e){toast("Cần trình duyệt để mở Sona Studio.");}
+    }
     void login(){
         screen(-1,"");ScrollView scroll=new ScrollView(this);LinearLayout form=box(false);form.setPadding(dp(14),dp(20),dp(14),dp(20));
         scroll.addView(form);body.addView(scroll,-1,-2);
         TextView logo=text("♥  Sona",38);logo.setTextColor(GOLD);logo.setTypeface(Typeface.DEFAULT_BOLD);form.addView(logo);
+        form.addView(button("Thử Sona Studio trên web ↗",this::memories),-1,-2);
         form.addView(text("Kết nối tài khoản Locket",21));
         EditText mail=input("Email"),pw=input("Mật khẩu");mail.setInputType(33);pw.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
         pw.setSaveEnabled(false);form.addView(mail,-1,-2);form.addView(new Space(this),1,dp(10));form.addView(pw,-1,-2);
@@ -303,12 +310,37 @@ public final class MainActivity extends Activity {
         }
         return super.dispatchTouchEvent(e);
     }
+    static java.time.LocalDate photoDay(JSONObject m){
+        String raw=m.optString("date","");
+        try{
+            long ms=raw.contains("T")?java.time.Instant.parse(raw).toEpochMilli():Long.parseLong(raw);
+            if(ms<=0)return null;
+            return java.time.Instant.ofEpochMilli(ms<100000000000L?ms*1000:ms)
+                .atZone(java.time.ZoneId.systemDefault()).toLocalDate();
+        }catch(RuntimeException ignored){return null;}
+    }
     void reel(){
-        ArrayList<JSONObject> list=new ArrayList<>();
+        java.time.LocalDate today=java.time.LocalDate.now();
+        ArrayList<JSONObject> recent=new ArrayList<>(),month=new ArrayList<>(),year=new ArrayList<>(),past=new ArrayList<>();
         for(JSONObject m:rows){
-            if(!thumb(m).isEmpty())list.add(m);
-            if(list.size()==60)break;
+            if(thumb(m).isEmpty())continue;
+            recent.add(m);
+            java.time.LocalDate d=photoDay(m);
+            if(d==null||d.isAfter(today))continue;
+            if(d.getYear()==today.getYear()){
+                year.add(m);
+                if(d.getMonthValue()==today.getMonthValue())month.add(m);
+            }else if(d.getMonthValue()==today.getMonthValue()&&d.getDayOfMonth()==today.getDayOfMonth())past.add(m);
         }
+        String[] labels={"Gần đây · "+recent.size(),"Tháng này · "+month.size(),"Năm nay · "+year.size(),"Ngày này năm xưa · "+past.size(),"Studio trên web · Ghép và xuất ảnh ↗"};
+        new AlertDialog.Builder(this).setTitle("Ảnh đã tải · Phát tối đa 60 ảnh")
+            .setItems(labels,(dlg,i)->{
+                if(i==4){memories();return;}
+                playAlbum(i==0?recent:i==1?month:i==2?year:past);
+            }).show();
+    }
+    void playAlbum(java.util.List<JSONObject> album){
+        ArrayList<JSONObject> list=new ArrayList<>(album.subList(0,Math.min(album.size(),60)));
         if(list.isEmpty()){toast("Chưa có ảnh để trình chiếu");return;}
         Collections.reverse(list);
         Dialog dialog=new Dialog(this,android.R.style.Theme_Material_NoActionBar);
