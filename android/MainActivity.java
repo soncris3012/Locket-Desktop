@@ -389,24 +389,75 @@ public final class MainActivity extends Activity {
         body.addView(nav,-1,-2);
         if(uid(m).equals(api.uid))body.addView(button("✦  Hoạt động",()->activity(m)));
     }
-    void activity(JSONObject m){
-        status.setText("Đang tải…");
-        job(()->{
-            JSONObject r=api.call("getMomentViews",obj("moment_uid",first(m,"canonical_uid","moment_uid","id")));
-            JSONArray a=r.optJSONArray("moment_views");if(a==null)a=r.optJSONArray("viewers");if(a==null)a=r.optJSONArray("views");
-            if(a==null||a.length()==0&&r.optInt("views_count")>0)throw new IOException();
-            LinkedHashSet<String> ids=new LinkedHashSet<>();
-            for(int i=0;i<a.length();i++){
-                JSONObject v=a.optJSONObject(i);String user=v==null?a.optString(i):first(v,"viewer_uid","user_uid","uid");
-                if(user.isEmpty()&&v!=null)user=uid(v);
-                if(!user.isEmpty())ids.add(user);
+    static final class ViewStats {
+        long count,last,observed;
+        static Object field(JSONObject o,String... keys){
+            for(String k:keys)if(!o.isNull(k))return o.opt(k);
+            return null;
+        }
+        static long time(Object value){
+            if(value instanceof JSONObject)value=field((JSONObject)value,"_seconds","seconds");
+            if(value==null)return 0;
+            String raw=value.toString();
+            try{
+                double n=Double.parseDouble(raw);
+                double ms=n<1e11?n*1000:n;
+                return ms>0&&ms<=8640000000000000L?(long)ms:0;
+            }catch(NumberFormatException ignored){
+                try{return Math.max(0,java.time.Instant.parse(raw).toEpochMilli());}
+                catch(java.time.DateTimeException|ArithmeticException invalid){return 0;}
             }
-            if(a.length()>0&&ids.isEmpty())throw new IOException();
-            return ids;
-        },ids->{
-            status.setText("");ScrollView scroll=new ScrollView(this);LinearLayout list=box(false);scroll.addView(list);
-            for(String id:ids){TextView t=text("",16);name(t,id);list.addView(t);}
-            new AlertDialog.Builder(this).setTitle("Đã xem · "+ids.size()).setView(scroll).setPositiveButton("Đóng",null).show();
+        }
+        void merge(JSONObject v){
+            last=Math.max(last,time(field(v,"last_viewed_at","lastViewedAt")));
+            observed=Math.max(observed,time(field(v,"viewed_at","viewedAt")));
+            Object n=field(v,"view_count","views_count","viewCount");
+            if(n instanceof JSONObject)n=((JSONObject)n).opt("value");
+            try{count=Math.max(count,Long.parseLong(String.valueOf(n)));}
+            catch(NumberFormatException ignored){}
+        }
+        String summary(){
+            String views=count>0?count+" lượt xem":"Chưa rõ số lượt";
+            long at=last>0?last:observed;
+            if(at==0)return views+" · Chưa rõ thời gian";
+            String stamp=new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).format(new Date(at));
+            return views+"\n"+(last>0?"Lần cuối":"Ghi nhận")+" · "+stamp;
+        }
+    }
+    static LinkedHashMap<String,ViewStats> viewerRows(JSONObject r)throws IOException{
+        JSONArray a=r.optJSONArray("moment_views");
+        if(a==null)a=r.optJSONArray("viewers");
+        if(a==null)a=r.optJSONArray("views");
+        if(a==null||a.length()==0&&r.optInt("views_count",r.optInt("count"))>0)throw new IOException();
+        LinkedHashMap<String,ViewStats> rows=new LinkedHashMap<>();
+        for(int i=0;i<a.length();i++){
+            Object raw=a.opt(i);
+            JSONObject v=a.optJSONObject(i);
+            String id=raw instanceof String?(String)raw:first(v,"viewer_uid","user_uid","uid");
+            if(id.isEmpty()&&v!=null)id=uid(v);
+            if(id.trim().isEmpty()||id.contains("/"))continue;
+            ViewStats stats=rows.computeIfAbsent(id,key->new ViewStats());
+            if(v!=null)stats.merge(v);
+        }
+        if(a.length()>0&&rows.isEmpty())throw new IOException();
+        return rows;
+    }
+    void activity(JSONObject m){
+        String key=first(m,"canonical_uid","moment_uid","id");
+        if(!api.uid.equals(uid(m))||key.isEmpty()||key.contains("/"))return;
+        status.setText("Đang tải…");
+        job(()->viewerRows(api.call("getMomentViews",obj("moment_uid",key))),rows->{
+            status.setText("");
+            ScrollView scroll=new ScrollView(this);
+            LinearLayout list=box(false);scroll.addView(list);
+            if(rows.isEmpty())list.addView(text("Chưa có lượt xem",15));
+            for(Map.Entry<String,ViewStats> entry:rows.entrySet()){
+                TextView title=text("",16);name(title,entry.getKey());list.addView(title,-1,-2);
+                TextView details=text(entry.getValue().summary(),14);
+                details.setTextColor(0xffd3bedc);list.addView(details,-1,-2);
+            }
+            new AlertDialog.Builder(this).setTitle(rows.size()+" người đã xem").setView(scroll)
+                .setNeutralButton("Làm mới",(dialog,which)->activity(m)).setPositiveButton("Đóng",null).show();
         },e->status.setText("Chưa lấy được danh sách người xem."));
     }
     void send(EditText input){
