@@ -809,7 +809,8 @@ function addViewers(area,m){
  const sheet=el('dialog',null,'activitySheet'),list=el('section',null,'viewerList')
  const close=el('button','×'),reload=el('button','↻'),bar=el('div',null,'activityBar')
  close.setAttribute('aria-label','Đóng');reload.setAttribute('aria-label','Làm mới')
- bar.append(reload,el('strong','Hoạt động'),close)
+ const heading=el('strong','Hoạt động')
+ bar.append(reload,heading,close)
  sheet.append(bar,list);button.append(stack);area.append(button,sheet)
  close.onclick=()=>sheet.close()
  sheet.onclick=e=>{if(e.target===sheet&&e.clientY<sheet.getBoundingClientRect().top)sheet.close()}
@@ -821,6 +822,7 @@ function addViewers(area,m){
   const id=ownID(m,session?.localId)
   if(!id){list.textContent='Ảnh thiếu mã bài đăng Locket.';return}
   reload.disabled=true
+  heading.textContent='Hoạt động'
   list.textContent='Đang tải hoạt động…'
   let rows,note=''
   try{
@@ -830,12 +832,13 @@ function addViewers(area,m){
   reload.disabled=false
   if(!button.isConnected||!session)return
   list.replaceChildren();stack.replaceChildren()
+  if(!note)heading.textContent=rows.filter(row=>row.viewed).length+' người đã xem'
   if(note||!rows.length)list.append(el('p',note||'Chưa có hoạt động'))
   const tasks=rows.map(({id:uid,last,observed,count,emoji,viewed},i)=>{
    const item=el('div',null,'viewer'),name=el('span',label(uid)),details=el('div',null,'viewDetails')
    const when=last?'Lần cuối · '+stamp(last):observed?'Ghi nhận · '+stamp(observed):''
    details.append(name,el('small',viewed?'Đã xem ✨':'Đã thả cảm xúc'))
-   if(count||when)details.append(el('time',[count?count+' lượt':'',when].filter(Boolean).join(' · ')))
+   if(viewed)details.append(el('time', [count?count+' lượt xem':'Chưa rõ số lượt',when||'Chưa rõ thời gian'].join(' · ')))
    item.append(face(uid),details,el('b',emoji.join(''),'activityEmoji'));list.append(item)
    const thumb=face(uid)
    if(i<5)stack.append(thumb)
@@ -847,7 +850,7 @@ function addViewers(area,m){
   })
   await Promise.all(Array.from({length:3},async()=>{while(tasks.length&&button.isConnected)await tasks.shift()()}))
  }
- button.onclick=()=>{sheet.showModal();if(!started)refresh()}
+ button.onclick=()=>{sheet.showModal();refresh()}
  reload.onclick=refresh
  setTimeout(()=>{if(!started)refresh()},320)
 }
