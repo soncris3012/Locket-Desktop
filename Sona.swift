@@ -746,12 +746,15 @@ struct FriendRows:View {
     }
 }
 struct CloudFriends:View {
+    @State private var managing=false
     @ObservedObject var account:Account
     @ObservedObject var db:Store
     @State var search=""
     @State var person=""
     var body:some View {
         if person.isEmpty {
+            Button("Kết bạn và lời mời"){managing=true}.pill()
+                .sheet(isPresented:$managing){SonaFriendPanel(account:account)}
             TextField("Tìm bạn Locket",text:$search).textFieldStyle(.plain).pill()
             ScrollView {LazyVStack {FriendRows(account:account,query:search){person=$0}}}
             Button("Xem tin nhắn trên Phản chiếu iPhone"){NSWorkspace.shared.open(URL(fileURLWithPath:"/System/Applications/iPhone Mirroring.app"))}.foregroundStyle(pink)
@@ -1122,4 +1125,94 @@ private final class SonaMovieWriter {
     defer {try? FileManager.default.removeItem(at:output)}
     try await export.export(to:output,as:.mp4)
     _=try FileManager.default.replaceItemAt(url,withItemAt:output)
+}
+
+struct SonaFriendPanel:View {
+    @ObservedObject var account:Account
+    @Environment(\.dismiss) private var dismiss
+    @State private var group=FriendGroup.incoming
+    @State private var ids=[String]()
+    @State private var input="",mine="",note=""
+    @State private var loading=true,writing=false
+    @State private var refresh=0
+    @State private var confirm=false,target="",accept=false
+    private func address(_ raw:String)->URL?{
+        let name=raw.trimmingCharacters(in:.whitespacesAndNewlines)
+            .replacingOccurrences(of:"(?i)^(?:(?:https://)?locket[.]cam/|@)",with:"",options:.regularExpression)
+            .replacingOccurrences(of:"/$",with:"",options:.regularExpression)
+        guard name.range(of:"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,62}$",options:.regularExpression) != nil else{return nil}
+        return URL(string:"https://locket.cam/"+name)
+    }
+    var action:String{accept ? "Chấp nhận" : (group == .friends ? "Hủy kết bạn" : (group == .incoming ? "Từ chối":"Thu hồi"))}
+    func perform(){
+        guard !writing else{return}
+        writing=true;note="Đang kiểm tra với Locket…"
+        Task{
+            defer{writing=false}
+            do{
+                ids=try await account.updateFriend(target,group:group,accept:accept)
+                note="Đã cập nhật."
+            }catch{ids=[];note="Chưa xác nhận thay đổi. Hãy tải lại để kiểm tra."}
+        }
+    }
+    var body:some View{
+        VStack(spacing:14){
+            HStack{
+                Text("Kết bạn Locket").font(.title.bold())
+                Spacer()
+                Button("Đóng"){dismiss()}.disabled(writing)
+            }
+            if let url=address(mine){
+                HStack{
+                    Text(url.absoluteString).lineLimit(1)
+                    ShareLink(item:url){Text("Chia sẻ")}
+                    Button("Sao chép"){NSPasteboard.general.clearContents();NSPasteboard.general.setString(url.absoluteString,forType:.string)}
+                }
+            }else{Text("Chưa có liên kết cá nhân. Bạn có thể chia sẻ từ Locket.").font(.caption)}
+            HStack{
+                TextField("locket.cam/tenban hoặc @tenban",text:$input)
+                if let url=address(input),url != address(mine){Link("Mở trên Locket ↗",destination:url)}
+            }
+            HStack{
+                Picker("Danh sách",selection:$group){
+                    ForEach(FriendGroup.allCases,id:\.self){g in Text(g.rawValue).tag(g)}
+                }.labelsHidden().pickerStyle(.segmented)
+                Button("Tải lại"){refresh+=1}
+            }.disabled(writing)
+            if loading{ProgressView()}
+            if !note.isEmpty{Text(note).font(.callout)}
+            ScrollView{
+                LazyVStack(spacing:10){
+                    ForEach(ids,id:\.self){id in
+                        HStack{
+                            Text(account.names[id] ?? ("Bạn · "+String(id.suffix(5)))).lineLimit(1)
+                            Spacer()
+                            if group == .incoming{Button("Chấp nhận"){target=id;accept=true;confirm=true}}
+                            Button(group == .friends ? "Hủy kết bạn" : (group == .incoming ? "Từ chối":"Thu hồi")){
+                                target=id;accept=false;confirm=true
+                            }
+                        }.disabled(writing || loading)
+                    }
+                }
+            }
+        }.padding(22).frame(width:440,height:520)
+        .interactiveDismissDisabled(writing)
+        .task{mine=(try? await account.friendProfile(account.me)) ?? ""}
+        .task(id:group.rawValue+String(refresh)){
+            loading=true;ids=[];note=""
+            do{
+                let rows=try await account.friendIDs(group)
+                try Task.checkCancellation()
+                ids=rows;loading=false;note=rows.isEmpty ? "Danh sách trống.":""
+                for id in rows where account.names[id]==nil{
+                    if Task.isCancelled{return}
+                    _=try? await account.friendProfile(id)
+                }
+            }catch{if !Task.isCancelled{loading=false;note="Chưa tải được danh sách từ Locket."}}
+        }
+        .alert(action+" · "+(account.names[target] ?? String(target.suffix(5)))+"?",isPresented:$confirm){
+            Button("Quay lại",role:.cancel){}
+            Button(action){perform()}
+        }message:{if group == .friends{Text("Hai bạn sẽ không còn xem ảnh và nhắn tin với nhau.")}}
+    }
 }
