@@ -1487,13 +1487,14 @@ async function launchMemories(){
 }
 $('guestMemories').onclick=launchMemories
 $('accountMemories').onclick=launchMemories
-import {mountFriends} from './friends.js'
+import {mountFriends} from './friends.js?v=129invite'
 mountFriends({
  current:()=>session?.localId,
  read:(path,cursor)=>page(path,null,cursor),
  send:(endpoint,data)=>request('https://api.locketcamera.com/'+endpoint,session.idToken,{data}),
  me:async()=>{await profile(session.localId);return myHandle},
  profile,face,
+ identify:async id=>{await profile(id);return names.get(id)},
  invalidate(){
   friendRevision++;contacts.clear();contactsLoaded=false
   if(tab==='friends')openTab('friends')

@@ -36,3 +36,10 @@ for(const send of [async()=>({result:{error:'denied'}}),async()=>({result:{succe
 await assert.rejects(members({...fixture(),read:async()=>({items:[],next:'loop'})},'me','incoming'))
 await assert.rejects(members(fixture(),'others','friends'))
 console.log('PASS invite URLs, paginated Firestore fixtures, accept, decline, cancel, unfriend, stale requests, denial and missing confirmation')
+import {recipient} from './web/api/invite.js'
+assert.equal(inviteLink('locket.camera/links/Example_ID?ref=a'),'https://locket.camera/links/Example_ID')
+for(const raw of ['https://locket.camera.bad/links/Example','locket.camera/links/../Example','locket.camera/links/Example/foo'])assert.equal(inviteLink(raw),'')
+const tag='<meta property="og:image" content="https://firebasestorage.googleapis.com:443/v0/b/locket-img/o/users%2Fabc123%2Fpublic%2Finvite_link_previews%2Fphoto.webp"/>'
+assert.equal(recipient(tag),'abc123')
+assert.equal(recipient(tag+tag.replace('abc123','def456')),null)
+assert.equal(recipient(tag.replace('googleapis.com','example.org')),null)

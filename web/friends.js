@@ -1,5 +1,7 @@
 const collections={incoming:'incoming_friend_requests',outgoing:'outgoing_friend_requests',friends:'friends'}
 export function inviteLink(raw){
+ const code=typeof raw==='string'&&raw.trim().match(/^(?:https:\/\/)?locket\.camera\/links\/([A-Za-z0-9_-]{5,100})\/?(?:[?#][^\s]*)?$/i)
+ if(code)return 'https://locket.camera/links/'+code[1]
  const match=typeof raw==='string'&&raw.trim().match(/^(?:(?:https:\/\/)?locket\.cam\/|@)?([a-z0-9_][a-z0-9_.-]{0,62})\/?$/i)
  return match?'https://locket.cam/'+match[1]:''
 }
@@ -47,9 +49,10 @@ export function mountFriends(api){
  box.innerHTML=`<div class="fline"><h2 class="grow" id="fTitle">Kết bạn Locket</h2><button id="fClose">Đóng</button></div>
  <details open><summary>Chia sẻ hồ sơ và mở lời mời</summary>
  <div class="fline"><input class="grow" readonly id="mine" aria-label="Liên kết của bạn"><button id="copyMine">Sao chép</button><button id="shareMine">Chia sẻ</button></div>
- <p id="hint"></p><label>Link bạn nhận được hoặc @username<input id="target" autocomplete="off" placeholder="locket.cam/tenban"></label>
+ <p id="hint"></p><label>Link bạn nhận được hoặc @username<input id="target" autocomplete="off" placeholder="locket.camera/links/… hoặc @tên"></label>
+ <div class="fline" id="candidate" role="status"></div>
  <a id="openInvite" target="_blank" rel="noopener noreferrer" hidden>Mở hồ sơ trên Locket ↗</a>
- <p>Mở liên kết rồi nhấn Thêm trong Locket. Người kia cần chấp nhận lời mời.</p></details>
+ <p>Dán link locket.camera/links/… để tìm hồ sơ. Chỉ gửi khi bạn xác nhận.</p></details>
  <div class="fline"><button data-kind="incoming">Đã nhận</button><button data-kind="outgoing">Đã gửi</button><button data-kind="friends">Bạn bè</button><button id="fReload" aria-label="Làm mới">↻</button></div>
  <output role="status"></output><section></section>`
  document.body.append(box)
@@ -109,12 +112,70 @@ export function mountFriends(api){
  q('#fReload').onclick=()=>load(kind)
  q('#fClose').onclick=()=>box.close()
  box.oncancel=e=>{if(changing)e.preventDefault()}
- box.onclose=()=>{version++;list.replaceChildren();q('#target').value='';q('#openInvite').hidden=true;q('#mine').value=''}
- q('#target').oninput=e=>{
-  const url=inviteLink(e.target.value),a=q('#openInvite')
-  a.hidden=!url||url.toLowerCase()===q('#mine').value.toLowerCase()
-  if(a.hidden)a.removeAttribute('href');else a.href=url
-  q('#hint').textContent=e.target.value&&a.hidden?'Kiểm tra tên tài khoản hoặc link locket.cam của người khác.':''
+ const card=q('#candidate'),field=q('#target'),link=q('#openInvite')
+ let generation=0,timer,sending=false
+ function reset(){
+  clearTimeout(timer);generation++;card.replaceChildren();link.hidden=true;link.removeAttribute('href')
+ }
+ async function relation(user,id){
+  for(const key of ['friends','outgoing','incoming']){
+   if((await members(api,user,key)).has(id))return key
+  }
+  return ''
+ }
+ const states={friends:'Hai bạn đã là bạn bè.',outgoing:'Đã gửi lời mời. Đang chờ phản hồi.',incoming:'Người này đã mời bạn. Xem mục Đã nhận.'}
+ async function find(code,seq,user){
+  const live=()=>seq===generation&&box.open&&api.current()===user
+  try{
+   const r=await fetch('/api/invite',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code}),credentials:'omit',signal:AbortSignal.timeout(10000)})
+   if(!live())return
+   if(!r.ok)throw Error()
+   const {uid}=await r.json()
+   if(!live()||!valid(uid))throw Error()
+   if(uid===user){card.textContent='Đây là liên kết của bạn.';link.hidden=true;return}
+   const name=await api.identify(uid)
+   if(!live()||!name)throw Error()
+   const title=document.createElement('strong'),note=document.createElement('span'),send=document.createElement('button')
+   title.className='grow';title.textContent=name
+   note.textContent='Đang kiểm tra…'
+   card.replaceChildren(api.face(uid),title,note)
+   const state=await relation(user,uid)
+   if(!live())return
+   if(state){note.textContent=states[state];return}
+   note.textContent=''
+   send.className='yes';send.textContent='Gửi lời mời kết bạn';card.append(send)
+   send.onclick=async()=>{
+    if(!live()||sending||changing||!confirm('Gửi lời mời kết bạn đến '+name+'?'))return
+    sending=true;send.disabled=true;note.textContent='Đang kiểm tra…'
+    try{
+     const status=await relation(user,uid)
+     if(!live())return
+     if(status){send.remove();note.textContent=states[status];return}
+     note.textContent='Đang gửi…'
+     await api.send('sendFriendRequest',{user_uid:uid,source:'inviteCardPopup'})
+     const after=await relation(user,uid)
+     if(!after)throw Error()
+     if(live()){send.remove();note.textContent=states[after];load(after)}
+    }catch(e){
+     if(live()){
+      send.remove()
+      note.textContent=/401|403/.test(e.message)?'Locket từ chối yêu cầu. Hãy mở hồ sơ trên Locket để gửi.':'Chưa xác nhận được lời mời. Kiểm tra mục Đã gửi trước khi thử lại.'
+     }
+    }finally{sending=false}
+   }
+  }catch{if(live())card.textContent='Chưa xác minh được hồ sơ hoặc trạng thái bạn bè. Hãy mở link trên Locket.'}
+ }
+ box.onclose=()=>{version++;list.replaceChildren();field.value='';reset();q('#mine').value=''}
+ field.oninput=()=>{
+  reset()
+  const url=inviteLink(field.value)
+  if(!url){card.textContent=field.value.trim()?'Kiểm tra link Locket hoặc tên tài khoản.':'';return}
+  if(url.toLowerCase()===q('#mine').value.toLowerCase()){card.textContent='Đây là liên kết của bạn.';return}
+  link.href=url;link.hidden=false
+  if(url.startsWith('https://locket.camera/links/')){
+   card.textContent='Đang tìm hồ sơ…'
+   timer=setTimeout(find,350,url.split('/').pop(),generation,owner)
+  }else card.textContent='Mở hồ sơ rồi nhấn Thêm trong Locket.'
  }
  q('#copyMine').onclick=async()=>{
   try{await navigator.clipboard.writeText(q('#mine').value);q('#hint').textContent='Đã sao chép liên kết.'}
