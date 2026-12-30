@@ -92,7 +92,11 @@ public final class MainActivity extends Activity {
             LinearLayout bar=box(true);
             bar.addView(button(id==2||id==3?"‹":"↻",()->{if(mode==2||mode==3)back();else open(mode);}));
             TextView head=text(title,19);head.setTypeface(Typeface.DEFAULT_BOLD);head.setSingleLine();flex(bar,head);
-            if(id==0)bar.addView(button("▶ Phim",this::reel));
+            if(id==0){
+                bar.addView(button("🔥",this::showStreak));
+                bar.addView(button("🎞",this::showRollcall));
+                bar.addView(button("▶ Phim",this::reel));
+            }
             bar.addView(button("•••",()->new AlertDialog.Builder(this).setTitle("Sona").setItems(new String[]{"Giao diện và biểu tượng","Đăng xuất"},(d,i)->{
                 if(i==0){looks();return;}
                 if(writing)return;
@@ -389,6 +393,77 @@ public final class MainActivity extends Activity {
         body.addView(nav,-1,-2);
         if(uid(m).equals(api.uid))body.addView(button("✦  Hoạt động",()->activity(m)));
     }
+    void showStreak(){
+        Studio.StreakInfo mine=Studio.computeStreak(rows,api.uid);
+        ScrollView wrap=new ScrollView(this);LinearLayout panel=box(false);panel.setPadding(dp(14),dp(10),dp(14),dp(10));skin(panel,settings().getInt("style",0));wrap.addView(panel);
+        panel.addView(text(mine.current>0?"🔥 "+mine.current+" ngày liên tiếp":"🕯️ Chưa có chuỗi",24));
+        panel.addView(text(mine.postedToday?"Đã giữ chuỗi hôm nay ✓":mine.atRisk?"Chưa đăng hôm nay — chụp ngay để giữ chuỗi!":"Chụp ảnh hôm nay để bắt đầu chuỗi mới",14));
+        String[] dayNames={"T2","T3","T4","T5","T6","T7","CN"};
+        LinearLayout week=box(true);
+        for(int i=0;i<7;i++){
+            TextView d=text(dayNames[i]+"\n"+(mine.weekDays[i]?"🔥":"·"),13);
+            flex(week,d);
+        }
+        panel.addView(week,-1,-2);
+        panel.addView(text("🏆 Kỷ lục: "+mine.best+" ngày  ·  Tổng: "+mine.totalDays+" ngày đăng",13));
+        panel.addView(text("🔥 Chuỗi của bạn bè",17));
+        int shown=0;
+        for(Map.Entry<String,String> en:names.entrySet()){
+            if(en.getKey().equals(api.uid))continue;
+            Studio.StreakInfo fs=Studio.computeStreak(rows,en.getKey());
+            if(fs.current>0){
+                panel.addView(text(en.getValue()+"  ·  🔥 "+fs.current+" ngày",15));
+                shown++;
+            }
+        }
+        if(shown==0)panel.addView(text("Chưa có bạn bè giữ chuỗi trong lịch sử đã tải.",13));
+        AlertDialog.Builder dlg=new AlertDialog.Builder(this).setTitle("Chuỗi Streak").setView(wrap).setNegativeButton("Đóng",null);
+        if(!mine.postedToday)dlg.setPositiveButton("📷 Chụp giữ chuỗi",(d,i)->choose());
+        dlg.show();
+    }
+    void showRollcall(){
+        ScrollView wrap=new ScrollView(this);LinearLayout panel=box(false);panel.setPadding(dp(14),dp(10),dp(14),dp(10));skin(panel,settings().getInt("style",0));wrap.addView(panel);
+        long cutoff=System.currentTimeMillis()-7L*86400000L;
+        LinkedHashMap<String,ArrayList<JSONObject>> dumps=new LinkedHashMap<>();
+        for(JSONObject m:rows){
+            long ms=Studio.parseMillis(m.optString("date",""));
+            String u=uid(m);
+            if(ms>=cutoff&&!u.isEmpty()&&!thumb(m).isEmpty()){
+                if(!dumps.containsKey(u))dumps.put(u,new ArrayList<>());
+                dumps.get(u).add(m);
+            }
+        }
+        TextView liveStatus=text("Đang đồng bộ Rollcall từ Locket…",13);panel.addView(liveStatus);
+        panel.addView(text("📸 Photo Dump 7 ngày qua ("+dumps.size()+" người)",17));
+        if(dumps.isEmpty())panel.addView(text("Chưa có khoảnh khắc nào trong 7 ngày qua.",14));
+        for(Map.Entry<String,ArrayList<JSONObject>> en:dumps.entrySet()){
+            String author=en.getKey();ArrayList<JSONObject> list=en.getValue();
+            LinearLayout card=box(false);card.setPadding(dp(10),dp(8),dp(10),dp(8));bg(card,PANEL,18);
+            TextView title=text((author.equals(api.uid)?"Bạn":names.getOrDefault(author,"Bạn Locket"))+"  ·  "+list.size()+" ảnh",15);
+            title.setGravity(Gravity.START);card.addView(title,-1,-2);
+            HorizontalScrollView hs=new HorizontalScrollView(this);hs.setHorizontalScrollBarEnabled(false);
+            LinearLayout strip=box(true);hs.addView(strip);
+            for(int i=0;i<Math.min(list.size(),10);i++){
+                ImageView iv=new ImageView(this);iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                bg(iv,DARK,14);iv.setClipToOutline(true);
+                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(92),dp(92));lp.setMargins(0,0,dp(6),0);
+                strip.addView(iv,lp);image(iv,thumb(list.get(i)),360);
+            }
+            card.addView(hs,-1,-2);panel.addView(card,-1,-2);panel.addView(new Space(this),1,dp(8));
+        }
+        job(()->{
+            for(String ep:new String[]{"getRollcallPosts","getRollcallHistory"}){
+                try{
+                    JSONObject res=api.call(ep,obj());
+                    JSONArray posts=res.optJSONArray("posts");if(posts==null)posts=res.optJSONArray("rollcall_posts");
+                    if(posts!=null&&posts.length()>0)return posts.length();
+                }catch(Exception ignored){}
+            }
+            return 0;
+        },count->liveStatus.setText(count>0?"✦ Có "+count+" bài Rollcall trực tiếp từ Locket":"Tổng hợp Photo Dump 7 ngày qua"),e->liveStatus.setText("Tổng hợp Photo Dump 7 ngày qua"));
+        new AlertDialog.Builder(this).setTitle("🎞 Rollcall tuần này").setView(wrap).setNegativeButton("Đóng",null)
+            .setPositiveButton("Đăng Photo Dump 4 ảnh",(d,i)->{pendingBooth=Studio.BOOTHS[0];pendingDual=false;multiShots.clear();promptNextShot();}).show();
+    }
     void activity(JSONObject m){
         status.setText("Đang tải…");
         job(()->{
@@ -486,21 +561,57 @@ public final class MainActivity extends Activity {
             skin(root,selected[0]);picker.dismiss();
         });
     }
+    Studio.Booth pendingBooth;
+    boolean pendingDual, pendingDualLeft;
+    final ArrayList<Bitmap> multiShots=new ArrayList<>();
     void choose(){
         if(writing)return;
-        new AlertDialog.Builder(this).setTitle("Khoảnh khắc mới").setItems(new String[]{"Chụp ảnh","Chọn ảnh hoặc MP4"},(d,i)->{
-            Intent intent=i==0?new Intent(MediaStore.ACTION_IMAGE_CAPTURE):new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"image/*","video/mp4"});
-            if(i==0){
-                capture=Uri.parse("content://com.soncris3012.sona.capture/"+UUID.randomUUID()+".jpg");
-                intent.putExtra(MediaStore.EXTRA_OUTPUT,capture);
-                intent.setClipData(ClipData.newRawUri("Sona",capture));
-                intent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION|Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        pendingBooth=null;pendingDual=false;multiShots.clear();
+        new AlertDialog.Builder(this).setTitle("Khoảnh khắc mới").setItems(new String[]{
+            "📷 Chụp ảnh",
+            "🎥 Quay video có tiếng (≤10s)",
+            "🖼 Chọn ảnh hoặc MP4 từ thư viện",
+            "📸 Photobooth (1–4 ảnh)",
+            "🪞 Chụp Kép (Ảnh Lồng Ảnh)"
+        },(d,i)->{
+            if(i==0)launchCapture(true);
+            else if(i==1){
+                Intent v=new Intent(MediaStore.ACTION_VIDEO_CAPTURE);
+                v.putExtra(MediaStore.EXTRA_DURATION_LIMIT,10);
+                requestEpoch=epoch;
+                try{startActivityForResult(v,52);}catch(ActivityNotFoundException e){toast("Thiết bị không hỗ trợ quay video.");}
+            }else if(i==2)launchCapture(false);
+            else if(i==3){
+                String[] labels=new String[Studio.BOOTHS.length];
+                for(int k=0;k<Studio.BOOTHS.length;k++)labels[k]=Studio.BOOTHS[k].badge+" "+Studio.BOOTHS[k].name;
+                new AlertDialog.Builder(this).setTitle("Chọn khung Photobooth").setItems(labels,(dd,idx)->{
+                    pendingBooth=Studio.BOOTHS[idx];multiShots.clear();promptNextShot();
+                }).show();
+            }else if(i==4){
+                new AlertDialog.Builder(this).setTitle("Chụp Kép (Ảnh Lồng Ảnh)").setItems(new String[]{"Chụp Kép (Góc Phải)","Chụp Kép (Góc Trái)"},(dd,idx)->{
+                    pendingDual=true;pendingDualLeft=idx==1;multiShots.clear();promptNextShot();
+                }).show();
             }
-            requestEpoch=epoch;
-            try{startActivityForResult(intent,50+i);}catch(ActivityNotFoundException e){toast("Thiết bị không hỗ trợ thao tác này.");}
         }).show();
     }
-    static class Draft {Bitmap bitmap;byte[] clip;Uri uri;}
+    void promptNextShot(){
+        int need=pendingDual?2:(pendingBooth!=null?pendingBooth.slots:1);
+        new AlertDialog.Builder(this).setTitle("Ảnh "+(multiShots.size()+1)+" / "+need)
+            .setItems(new String[]{"Chụp bằng camera","Chọn từ thư viện"},(d,i)->launchCapture(i==0))
+            .setNegativeButton("Hủy",(d,i)->{pendingBooth=null;pendingDual=false;multiShots.clear();}).show();
+    }
+    void launchCapture(boolean camera){
+        Intent intent=camera?new Intent(MediaStore.ACTION_IMAGE_CAPTURE):new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"image/*","video/mp4"});
+        if(camera){
+            capture=Uri.parse("content://com.soncris3012.sona.capture/"+UUID.randomUUID()+".jpg");
+            intent.putExtra(MediaStore.EXTRA_OUTPUT,capture);
+            intent.setClipData(ClipData.newRawUri("Sona",capture));
+            intent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION|Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        }
+        requestEpoch=epoch;
+        try{startActivityForResult(intent,camera?50:51);}catch(ActivityNotFoundException e){toast("Thiết bị không hỗ trợ thao tác này.");}
+    }
+    static class Draft {Bitmap bitmap,filtered;byte[] clip;Uri uri;}
     protected void onActivityResult(int code,int result,Intent data){
         super.onActivityResult(code,result,data);
         Uri picked=code==50?capture:data==null?null:data.getData();
@@ -518,14 +629,14 @@ public final class MainActivity extends Activity {
             try{
                 Uri u=picked;if(u==null||!"content".equals(u.getScheme()))throw new IOException();
                 String type=getContentResolver().getType(u);
-                if("video/mp4".equals(type)){
+                if(code==52||"video/mp4".equals(type)||(type!=null&&type.startsWith("video/"))){
                     draft.uri=u;
                     draft.clip=Api.read(getContentResolver().openInputStream(u),10000000);
                     MediaMetadataRetriever r=new MediaMetadataRetriever();
                     try{
                         r.setDataSource(this,u);
                         long duration=Long.parseLong(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION));
-                        if(duration<=0||duration>10000)throw new IOException();
+                        if(duration<=0||duration>11000)throw new IOException();
                         draft.bitmap=r.getScaledFrameAtTime(0,MediaMetadataRetriever.OPTION_CLOSEST_SYNC,1080,1080);
                     }finally{r.release();}
                 }else if(type!=null&&type.startsWith("image/")){
@@ -539,32 +650,125 @@ public final class MainActivity extends Activity {
             Bitmap b=draft.bitmap;if(b==null)throw new IOException();
             int edge=Math.min(b.getWidth(),b.getHeight());
             draft.bitmap=Bitmap.createBitmap(b,(b.getWidth()-edge)/2,(b.getHeight()-edge)/2,edge,edge);
+            draft.filtered=draft.bitmap;
             return draft;
-        },draft->{status.setText("");preview(draft);},e->status.setText("Chọn ảnh ≤ 20 MB hoặc MP4 ≤ 10 giây, 10 MB."));
+        },draft->{
+            status.setText("");
+            if(draft.clip==null&&(pendingDual||pendingBooth!=null)){
+                multiShots.add(draft.bitmap);
+                int need=pendingDual?2:pendingBooth.slots;
+                if(multiShots.size()<need){promptNextShot();return;}
+                Bitmap[] arr=multiShots.toArray(new Bitmap[0]);
+                draft.bitmap=pendingDual?Studio.composeDual(arr[0],arr[1],pendingDualLeft):Studio.composeBooth(pendingBooth,arr);
+                draft.filtered=draft.bitmap;
+                pendingBooth=null;pendingDual=false;multiShots.clear();
+            }
+            preview(draft);
+        },e->status.setText("Chọn ảnh ≤ 20 MB hoặc MP4 ≤ 10 giây, 10 MB."));
     }
     void preview(Draft draft){
-        LinearLayout form=box(false);skin(form,settings().getInt("style",0));EditText caption=input("Thêm chú thích…");
+        ScrollView wrap=new ScrollView(this);
+        LinearLayout form=box(false);form.setPadding(dp(14),dp(10),dp(14),dp(10));skin(form,settings().getInt("style",0));
+        wrap.addView(form);
+        Studio.CaptionStyle[] capStyle={Studio.CAPTION_STYLES[0]};
+        final Set<String> recipients=new LinkedHashSet<>();
+        EditText caption=input("Thêm một tin nhắn");
         caption.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(120)});
         VideoView clip=new VideoView(this);
+        ImageView image=new ImageView(this);
         if(draft.clip!=null){
-            clip.setVideoURI(draft.uri);clip.setMediaController(new MediaController(this));form.addView(clip,-1,dp(220));clip.start();
-        }else{ImageView image=new ImageView(this);image.setImageBitmap(draft.bitmap);form.addView(image,-1,dp(220));}
-        form.addView(caption,-1,-2);
-        new AlertDialog.Builder(this).setTitle("Đăng cho tất cả bạn bè?").setView(form).setNegativeButton("Hủy",null)
-            .setPositiveButton("Đăng",(d,i)->publish(draft,caption.getText().toString().trim()))
+            clip.setVideoURI(draft.uri);clip.setMediaController(new MediaController(this));form.addView(clip,-1,dp(240));clip.start();
+        }else{
+            image.setScaleType(ImageView.ScaleType.CENTER_CROP);image.setImageBitmap(draft.filtered);
+            bg(image,PANEL,24);image.setClipToOutline(true);form.addView(image,dp(250),dp(250));
+            // Quick Filter & Color Filter Strip (DIGICAM, POINT & SHOOT, NOIR, DISPOSABLE, FISHEYE, Meitu/Xingtu)
+            HorizontalScrollView fScroll=new HorizontalScrollView(this);fScroll.setHorizontalScrollBarEnabled(false);
+            LinearLayout fRow=box(true);fScroll.addView(fRow);
+            for(Studio.Filter f:Studio.QUICK_FILTERS){
+                TextView chip=button(f.name,()->{draft.filtered=Studio.applyFilter(draft.bitmap,f);image.setImageBitmap(draft.filtered);});
+                chip.setTextSize(12);fRow.addView(chip);
+            }
+            fRow.addView(button("✨ Bộ lọc AI",()->{
+                String[] fn=new String[Studio.COLOR_PRESETS.length];
+                for(int i=0;i<Studio.COLOR_PRESETS.length;i++)fn[i]=Studio.COLOR_PRESETS[i].name;
+                new AlertDialog.Builder(this).setTitle("Bộ lọc màu Meitu & Xingtu").setItems(fn,(dd,idx)->{
+                    draft.filtered=Studio.applyFilter(draft.bitmap,Studio.COLOR_PRESETS[idx]);image.setImageBitmap(draft.filtered);
+                }).show();
+            }));
+            form.addView(fScroll,-1,-2);
+        }
+        LinearLayout capRow=box(true);flex(capRow,caption);
+        capRow.addView(button("Aa+",()->openCaptionStudio(caption,capStyle)));
+        form.addView(capRow,-1,-2);
+        // Recipient Selector Bar ("Tất cả" + Friends)
+        HorizontalScrollView rScroll=new HorizontalScrollView(this);rScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout rRow=box(true);rScroll.addView(rRow);
+        Runnable[] refreshRecip=new Runnable[1];
+        refreshRecip[0]=()->{
+            rRow.removeAllViews();
+            TextView allBtn=button(recipients.isEmpty()?"✓ Tất cả":"Tất cả",()->{recipients.clear();refreshRecip[0].run();});
+            if(recipients.isEmpty())allBtn.setTextColor(GOLD);
+            rRow.addView(allBtn);
+            for(Map.Entry<String,String> en:names.entrySet()){
+                String fid=en.getKey(),fname=en.getValue();
+                if(fid.equals(api.uid))continue;
+                boolean on=recipients.contains(fid);
+                TextView fb=button((on?"✓ ":"")+fname,()->{if(on)recipients.remove(fid);else recipients.add(fid);refreshRecip[0].run();});
+                if(on)fb.setTextColor(GOLD);
+                rRow.addView(fb);
+            }
+        };
+        refreshRecip[0].run();
+        form.addView(rScroll,-1,-2);
+        new AlertDialog.Builder(this).setTitle("Gửi đến...").setView(wrap).setNegativeButton("Hủy",null)
+            .setPositiveButton("➤ Gửi",(d,i)->{
+                String raw=caption.getText().toString().trim();
+                String finalText=raw.isEmpty()?"":(!capStyle[0].prefix.isEmpty()&&!raw.startsWith(capStyle[0].prefix)?capStyle[0].prefix+raw:raw);
+                publish(draft,finalText,new ArrayList<>(recipients),capStyle[0].textColor,capStyle[0].bgColors);
+            })
             .setOnDismissListener(d->clip.stopPlayback()).show();
     }
-    void publish(Draft draft,String caption){
+    void openCaptionStudio(EditText caption,Studio.CaptionStyle[] capStyle){
+        ArrayList<String> items=new ArrayList<>();
+        ArrayList<Runnable> actions=new ArrayList<>();
+        for(Studio.CaptionStyle st:Studio.CAPTION_STYLES){
+            items.add(st.title);
+            actions.add(()->capStyle[0]=st);
+        }
+        for(String[] song:Studio.SPOTIFY_SONGS){
+            items.add("🎧 "+song[0]);
+            actions.add(()->{capStyle[0]=new Studio.CaptionStyle("Nhạc","#FFFFFF",new String[]{song[1],song[2]},"🎵 ");caption.setText(song[0]);});
+        }
+        for(String line:Studio.TREND_CAPTIONS){
+            items.add("💬 "+line);
+            actions.add(()->{capStyle[0]=Studio.CAPTION_STYLES[1];caption.setText(line);});
+        }
+        for(Map.Entry<String,String> en:names.entrySet()){
+            if(en.getKey().equals(api.uid))continue;
+            String tag="@"+en.getValue();
+            items.add("🏷️ Tag "+tag);
+            actions.add(()->{
+                String cur=caption.getText().toString().trim();
+                caption.setText(cur.isEmpty()?tag:cur+" "+tag);
+                capStyle[0]=Studio.CAPTION_STYLES[1];
+            });
+        }
+        new AlertDialog.Builder(this).setTitle("Chú thích động").setItems(items.toArray(new String[0]),(d,i)->actions.get(i).run()).show();
+    }
+    void publish(Draft draft,String caption,List<String> recipients,String textColor,String[] bgColors){
         if(writing)return;
         writing=true;status.setText("Đang đăng…");
         job(()->{
             ByteArrayOutputStream out=new ByteArrayOutputStream();
-            if(!draft.bitmap.compress(Bitmap.CompressFormat.WEBP,85,out))throw new IOException();
+            Bitmap src=draft.filtered!=null?draft.filtered:draft.bitmap;
+            if(!src.compress(Bitmap.CompressFormat.WEBP,85,out))throw new IOException();
             JSONObject payload=api.upload(out.toByteArray(),false);
             if(draft.clip!=null)payload.put("video_url",api.upload(draft.clip,true).getString("video_url")).put("is_video",true);
-            JSONArray overlays=new JSONArray();
-            if(!caption.isEmpty())overlays.put(obj("overlay_id","caption:standard","overlay_type","caption","alt_text",caption,"data",obj("type","standard","text",caption,"text_color","#FFFFFFE6","max_lines",4,"background",obj("material_blur","regular","colors",new JSONArray()))));
-            api.call("postMomentV2",payload.put("analytics",obj()).put("recipients",new JSONArray()).put("overlays",overlays));
+            JSONArray overlays=new JSONArray(),cols=new JSONArray(),recips=new JSONArray();
+            if(bgColors!=null)for(String c:bgColors)cols.put(c);
+            if(recipients!=null)for(String r:recipients)recips.put(r);
+            if(!caption.isEmpty())overlays.put(obj("overlay_id","caption:standard","overlay_type","caption","alt_text",caption,"data",obj("type","standard","text",caption,"text_color",textColor==null?"#FFFFFFE6":textColor,"max_lines",4,"background",obj("material_blur","regular","colors",cols))));
+            api.call("postMomentV2",payload.put("analytics",obj()).put("recipients",recips).put("overlays",overlays));
             for(int pass=0;pass<3;pass++){
                 Thread.sleep(1000L*(pass+1));
                 JSONArray docs=api.page("history/"+Uri.encode(api.uid)+"/entries","date","").optJSONArray("documents");
