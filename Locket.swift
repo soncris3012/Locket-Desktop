@@ -555,3 +555,66 @@ extension Account {
         else {throw Issue("Chưa xác nhận được tin nhắn.")}
     }
 }
+
+enum FriendGroup:String,CaseIterable {
+    case incoming="Đã nhận",outgoing="Đã gửi",friends="Bạn bè"
+    var collection:String {
+        switch self {
+        case .incoming:return "incoming_friend_requests"
+        case .outgoing:return "outgoing_friend_requests"
+        case .friends:return "friends"
+        }
+    }
+}
+extension Account {
+    func friendIDs(_ kind:FriendGroup) async throws ->[String]{
+        guard signed else{throw Issue("Cần đăng nhập.")}
+        let g=generation
+        let base="https://firestore.googleapis.com/v1/projects/locket-4252a/databases/(default)/documents/users/"+uid+"/"+kind.collection+"?pageSize=100"
+        var cursor:String?,visited=Set<String>(),result=[String](),ids=Set<String>()
+        repeat{
+            try Task.checkCancellation()
+            let data=try await Network.json(History.page(base,cursor),token:token)
+            guard g==generation else{throw CancellationError()}
+            for doc in data["documents"] as? [Object] ?? [] {
+                let field=(doc["fields"] as? Object)?["user"] as? Object
+                let user=kind == .friends ? field?["stringValue"] as? String : nil
+                guard let id=user ?? (doc["name"] as? String)?.components(separatedBy:"/").last,
+                      id.range(of:"^[A-Za-z0-9_-]{1,128}$",options:.regularExpression) != nil else{throw Issue("Mã hồ sơ không hợp lệ.")}
+                if id != uid && ids.insert(id).inserted {result.append(id)}
+            }
+            cursor=data["nextPageToken"] as? String
+            if let c=cursor,!c.isEmpty,!visited.insert(c).inserted{throw Issue("Trang bị lặp.")}
+        }while cursor != nil && cursor != ""
+        return result
+    }
+    func friendProfile(_ id:String) async throws ->String{
+        let g=generation
+        let reply=try await Network.json("https://api.locketcamera.com/fetchUserV2",["data":["user_uid":id]],token:token)
+        guard g==generation else{throw CancellationError()}
+        applyProfile(reply,for:id)
+        let root=reply["result"] as? Object ?? reply
+        let raw=root["data"] as? Object ?? root
+        let user=(raw["user"] as? Object) ?? (raw["profile"] as? Object) ?? raw
+        return user["username"] as? String ?? ""
+    }
+    func updateFriend(_ id:String,group:FriendGroup,accept:Bool) async throws ->[String]{
+        let g=generation
+        guard (!accept || group == .incoming),try await friendIDs(group).contains(id),g==generation else{throw Issue("Lời mời đã thay đổi.")}
+        var payload:Object=["user_uid":id]
+        let method=accept ? "acceptFriendRequest" : (group == .friends ? "removeFriend":"deleteFriendRequest")
+        if method=="deleteFriendRequest"{payload["direction"]=group == .incoming ? "incoming":"outgoing"}
+        let response=try await Network.json("https://api.locketcamera.com/"+method,["data":payload],token:token)
+        let result=response["result"] as? Object ?? response
+        let data=result["data"] as? Object ?? result
+        guard g==generation,![response,result,data].contains(where:{$0["error"] != nil || $0["success"] as? Bool == false || ($0["status"] as? Int ?? 0)>=400}) else{throw Issue("Locket chưa xác nhận.")}
+        let after=try await friendIDs(group)
+        guard !after.contains(id) else{throw Issue("Đang chờ đồng bộ.")}
+        if accept || group == .friends {
+            let updated=try await friendIDs(.friends)
+            guard updated.contains(id)==accept,g==generation else{throw Issue("Chưa đồng bộ bạn bè.")}
+            contacts=updated
+        }
+        return after
+    }
+}
