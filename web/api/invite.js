@@ -14,7 +14,16 @@ export default async function handler(req,res){
  if(typeof code!=='string'||!/^[a-zA-Z0-9_-]{5,100}$/.test(code))return res.status(400).json({})
  try{
   const url='https://locket.camera/links/'+code
-  const r=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(6500),headers:{'User-Agent':'Sona/1.0 (link preview)',Accept:'text/html'}})
+  const r=await fetch(url,{redirect:'manual',signal:AbortSignal.timeout(6500),headers:{'User-Agent':'Sona/1.0 (link preview)',Accept:'text/html'}})
+  if(r.status>=300&&r.status<400){
+   const target=new URL(r.headers.get('location'),url)
+   if(target.origin!=='https://locket.camera'||!target.pathname.startsWith('/invites/'))throw Error()
+   const image=target.searchParams.get('social_img')||''
+   if(/[<>"']/.test(image))throw Error()
+   const uid=recipient('<meta property="og:image" content="'+image+'">')
+   if(!uid||!target.pathname.startsWith('/invites/'+uid))throw Error()
+   return res.json({uid})
+  }
   if(!r.ok)throw Error()
   const uid=recipient(await r.text())
   return uid?res.json({uid}):res.status(404).json({})
