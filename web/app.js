@@ -1471,3 +1471,14 @@ function setupPrint(){
  return reset.onclick
 }
 const clearPrint=setupPrint()
+
+async function launchMemories(){
+ try{
+  const {openLab}=await import('./memories.js')
+  const photos=session&&tab==='photos'?Array.from(view.querySelectorAll('.tile'),b=>b.momentPreview).filter(Boolean):[]
+  if($('settings').open)$('settings').close()
+  openLab(photos)
+ }catch{alert('Chưa mở được Studio. Hãy tải lại trang.')}
+}
+$('guestMemories').onclick=launchMemories
+$('accountMemories').onclick=launchMemories
