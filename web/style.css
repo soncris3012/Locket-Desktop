@@ -250,3 +250,19 @@ body:has(#privacy:not([hidden])) #login{padding-bottom:260px}
 #studio.inBooth .actions:has(#cancelCapture){position:relative;height:0;margin:0}
 #studio.inBooth #cancelCapture{position:absolute;top:-66px;left:calc(50% + 64px)}
 @media(max-height:740px){#studio.inBooth .frame{width:min(94%,max(150px,100dvh - 452px))}}
+
+#friendPanel{padding:18px;width:min(94vw,540px);max-height:88dvh;overflow:auto;overscroll-behavior:contain}
+#friendPanel h2{font-size:22px;margin:0}
+#friendPanel .fline{display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin:10px 0}
+#friendPanel .grow{flex:1;min-width:0;overflow-wrap:anywhere}
+#friendPanel button,#friendPanel a{min-height:42px;padding:9px 12px;font-size:14px;display:inline-flex;align-items:center;border-radius:16px;color:inherit}
+#friendPanel [aria-pressed=true],#friendPanel .yes{background:#ffda66;color:#251b29}
+#friendPanel input{font-size:16px;padding:11px;margin:5px 0}
+#friendPanel .entry{padding:12px 0;border-top:1px solid #fff2}
+#friendPanel .entry .fline{margin:0}
+#friendPanel p,#friendPanel output{font-size:14px;margin:6px 0;line-height:1.5}
+#friendPanel output{display:block}
+#friendPanel .face{width:36px;height:36px}
+#friendPanel [hidden]{display:none!important}
+#friendPanel button:disabled{cursor:default}
+@media(max-width:480px){#friendPanel .entry .fline{width:100%;justify-content:flex-end}#friendPanel button{padding:8px 10px}}
