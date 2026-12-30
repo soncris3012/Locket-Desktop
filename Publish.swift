@@ -79,14 +79,14 @@ enum Publish {
         else {throw Issue("Không xác nhận được ảnh đã tải lên (HTTP "+String(end.statusCode)+").")}
         return storage+"/"+path+"?alt=media&token="+escaped
     }
-    static func payload(url:String,bytes:Data,caption:String,videoURL:String?=nil)->Object {
+    static func payload(url:String,bytes:Data,caption:String,videoURL:String?=nil,recipients:[String]=[],textColor:String="#FFFFFFE6",bgColors:[String]=[])->Object {
         let digest=Insecure.MD5.hash(data:bytes).map{String(format:"%02x",$0)}.joined()
         var overlays=[Object]()
         if !caption.isEmpty {
-            let details:Object=["type":"standard","text":caption,"text_color":"#FFFFFFE6","max_lines":4,"background":["material_blur":"regular","colors":[String]()] as Object]
+            let details:Object=["type":"standard","text":caption,"text_color":textColor,"max_lines":4,"background":["material_blur":"regular","colors":bgColors] as Object]
             overlays.append(["overlay_id":"caption:standard","overlay_type":"caption","alt_text":caption,"data":details])
         }
-        var data:Object=["thumbnail_url":url,"md5":digest,"recipients":[String](),"overlays":overlays,"analytics":Object()]
+        var data:Object=["thumbnail_url":url,"md5":digest,"recipients":recipients,"overlays":overlays,"analytics":Object()]
         if let videoURL {data["video_url"]=videoURL;data["is_video"]=true}
         return ["data":data]
     }

@@ -65,16 +65,28 @@ class Store: ObservableObject {
         return CGImageSourceCreateThumbnailAtIndex(src,0,[kCGImageSourceCreateThumbnailFromImageAlways:true,kCGImageSourceCreateThumbnailWithTransform:true,kCGImageSourceThumbnailMaxPixelSize:size] as CFDictionary)
     }
 }
-class Camera: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBufferDelegate {
+class Camera: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptureFileOutputRecordingDelegate {
     @Published var frame: CGImage?
     @Published var status = ""
+    @Published var mirrored = true
+    @Published var zoomed = false
+    @Published var micEnabled = true
+    @Published var recording = false
+    @Published var recordSeconds = 0.0
+    var frameTransform: ((CIImage) -> CIImage)?
+    var onClipRecorded: ((URL) -> Void)?
     private let session = AVCaptureSession()
+    private let movieOutput = AVCaptureMovieFileOutput()
+    private var audioInput: AVCaptureDeviceInput?
     private let queue = DispatchQueue(label:"sona.capture")
     private let context = CIContext()
     private var active = false
     private var last = 0.0
+    private var recordTimer: Timer?
+    private var recordStart: Date?
     func stop() {
         active = false
+        if recording { stopRecording() }
         frame = nil
         status = ""
         queue.async { self.session.stopRunning() }
@@ -96,10 +108,74 @@ class Camera: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBufferDe
                         out.setSampleBufferDelegate(self,queue:self.queue)
                         guard self.session.canAddOutput(out) else { self.session.removeInput(input); self.fail("Camera không khả dụng."); return }
                         self.session.addOutput(out)
+                        if self.session.canAddOutput(self.movieOutput) {
+                            self.movieOutput.maxRecordedDuration = CMTime(seconds: 10, preferredTimescale: 600)
+                            self.session.addOutput(self.movieOutput)
+                        }
                     }
                     self.session.startRunning()
                     if !self.session.isRunning { self.fail("Không mở được camera.") }
                 }
+            }
+        }
+    }
+    func startRecording() {
+        guard active, !recording else { return }
+        let wantMic = micEnabled
+        let begin: () -> Void = {
+            self.queue.async {
+                self.session.beginConfiguration()
+                if wantMic && self.audioInput == nil,
+                   let mic = AVCaptureDevice.default(for: .audio),
+                   let input = try? AVCaptureDeviceInput(device: mic),
+                   self.session.canAddInput(input) {
+                    self.session.addInput(input)
+                    self.audioInput = input
+                } else if !wantMic, let existing = self.audioInput {
+                    self.session.removeInput(existing)
+                    self.audioInput = nil
+                }
+                self.session.commitConfiguration()
+                let temp = FileManager.default.temporaryDirectory.appendingPathComponent("sona-\(UUID().uuidString).mov")
+                self.movieOutput.startRecording(to: temp, recordingDelegate: self)
+                DispatchQueue.main.async {
+                    self.recording = true
+                    self.recordStart = Date()
+                    self.recordSeconds = 0
+                    self.recordTimer?.invalidate()
+                    self.recordTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+                        guard let self, let start = self.recordStart else { return }
+                        self.recordSeconds = min(10.0, Date().timeIntervalSince(start))
+                        if self.recordSeconds >= 9.9 { self.stopRecording() }
+                    }
+                }
+            }
+        }
+        if wantMic {
+            AVCaptureDevice.requestAccess(for: .audio) { _ in begin() }
+        } else {
+            begin()
+        }
+    }
+    func stopRecording() {
+        recordTimer?.invalidate()
+        recordTimer = nil
+        recording = false
+        recordSeconds = 0
+        queue.async {
+            if self.movieOutput.isRecording { self.movieOutput.stopRecording() }
+        }
+    }
+    func fileOutput(_ output: AVCaptureFileOutput, didFinishRecordingTo outputFileURL: URL, from connections: [AVCaptureConnection], error: Error?) {
+        DispatchQueue.main.async {
+            self.recordTimer?.invalidate()
+            self.recordTimer = nil
+            self.recording = false
+            self.recordSeconds = 0
+            if error == nil || (error as NSError?)?.code == AVError.maximumDurationReached.rawValue {
+                self.onClipRecorded?(outputFileURL)
+            } else {
+                try? FileManager.default.removeItem(at: outputFileURL)
             }
         }
     }
@@ -110,9 +186,14 @@ class Camera: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBufferDe
         let time = CACurrentMediaTime()
         guard time-last > 0.045, let buf = CMSampleBufferGetImageBuffer(sampleBuffer) else {return}
         last = time
-        let ci = CIImage(cvPixelBuffer:buf).oriented(.upMirrored)
-        let w = min(ci.extent.width,ci.extent.height)
-        let shot = context.createCGImage(ci,from:CGRect(x:(ci.extent.width-w)/2,y:(ci.extent.height-w)/2,width:w,height:w))
+        var ci = CIImage(cvPixelBuffer:buf)
+        if mirrored { ci = ci.oriented(.upMirrored) }
+        var w = min(ci.extent.width,ci.extent.height)
+        if zoomed { w *= 0.65 }
+        let cropRect = CGRect(x:ci.extent.midX - w/2,y:ci.extent.midY - w/2,width:w,height:w)
+        ci = ci.cropped(to: cropRect)
+        if let transform = frameTransform { ci = transform(ci) }
+        let shot = context.createCGImage(ci,from:cropRect)
         DispatchQueue.main.async { if self.active { self.frame = shot } }
     }
 }
