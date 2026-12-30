@@ -24,8 +24,88 @@ export async function members(api,owner,kind){
  }while(cursor)
  return ids
 }
+const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))
+function checkOwner(api,owner,id){
+ if(!valid(owner)||api.current()!==owner||!valid(id)||owner===id)throw Error('Phiên hoặc hồ sơ không hợp lệ.')
+}
+function verifyReply(reply){
+ const r=reply?.result??reply
+ for(const item of [reply,r,r?.data]){
+  const code=String(item?.error?.status??item?.status??'').toUpperCase()
+  if(item?.error||item?.success===false||item?.data===null&&item?.message||Number(code)>=400||['ERROR','FAILED','UNAUTHENTICATED','PERMISSION_DENIED','RESOURCE_EXHAUSTED','INVALID_ARGUMENT'].includes(code))
+   throw Error('Locket từ chối yêu cầu. '+code)
+ }
+ return r
+}
+function failure(error){
+ const s=String(error?.message||'')
+ if(/Chưa đồng bộ/.test(s))return 'Chưa thấy lời mời trong dữ liệu Locket. Hãy kiểm tra lại trước khi gửi lần nữa.'
+ if(/401|403|PERMISSION_DENIED|UNAUTHENTICATED/.test(s))return 'Locket không cấp quyền cho thao tác này. Hãy thử trong ứng dụng Locket.'
+ if(/429|RESOURCE_EXHAUSTED/.test(s))return 'Locket giới hạn số lần thử. Vui lòng chờ trước khi thử lại.'
+ if(/409/.test(s))return 'Trạng thái đã thay đổi. Hãy kiểm tra lại danh sách.'
+ if(/400|INVALID_ARGUMENT|từ chối/.test(s))return 'Locket từ chối yêu cầu. Hãy kiểm tra hồ sơ trong ứng dụng Locket.'
+ if(error instanceof TypeError||/Timeout|timed out|50[0234]/i.test(s))return 'Chưa nhận được phản hồi từ Locket. Hãy kiểm tra danh sách trước khi thử lại.'
+ return 'Chưa xác nhận được thay đổi. Hãy kiểm tra lại danh sách trên Locket.'
+}
+export function friendStatus(raw){
+ const status=String(raw||'').trim().toLowerCase().replaceAll('_','-')
+ return new Map([['friend','friends'],['friends','friends'],['outgoing-request','outgoing'],['incoming-request','incoming']]).get(status)||''
+}
+export async function relationship(api,owner,id){
+ checkOwner(api,owner,id)
+ const keys=['friends','outgoing','incoming']
+ const lists=await Promise.allSettled(keys.map(k=>members(api,owner,k)))
+ checkOwner(api,owner,id)
+ const found=keys.find((_,i)=>lists[i].value?.has(id))
+ if(found)return found
+ if(api.status){
+  const state=await api.status(id).catch(()=>null)
+  checkOwner(api,owner,id)
+  if(keys.includes(state))return state
+ }
+ const error=lists.find(x=>x.status==='rejected')
+ if(error)throw error.reason
+ return ''
+}
+async function confirmState(api,owner,id,read){
+ let error
+ for(const ms of [0,550,1400,2800]){
+  if(ms)await (api.wait||sleep)(ms)
+  checkOwner(api,owner,id)
+  try{
+   const state=await read()
+   checkOwner(api,owner,id)
+   if(state)return state
+  }catch(e){
+   if(/401|403|429/.test(e.message))throw e
+   error=e
+  }
+ }
+ throw error||Error('Chưa đồng bộ.')
+}
+function invitation(id){
+ return {user_uid:id,source:'inviteCardPopup',platform:'Web',create_ofr_for_temp_users:false,
+  get_reengagement_status:false,prompted_reengagement:false,rollcall:false}
+}
+export async function sendInvitation(api,owner,id,live=()=>true,progress=()=>{}){
+ const before=await relationship(api,owner,id)
+ if(before)return before
+ checkOwner(api,owner,id)
+ if(!live())throw Error('Hồ sơ đã thay đổi.')
+ progress('Đang gửi…')
+ let ambiguous
+ try{verifyReply(await api.send('sendFriendRequest',invitation(id)))}
+ catch(e){
+  if(/401|403|429|400|từ chối/.test(e.message))throw e
+  ambiguous=e
+ }
+ progress('Đang chờ Locket xác nhận…')
+ try{return await confirmState(api,owner,id,()=>relationship(api,owner,id))}
+ catch(e){throw ambiguous||e}
+}
 export async function change(api,owner,kind,id,action){
- if(!valid(id)||id===owner||!Object.hasOwn(collections,kind))throw Error('Hồ sơ không hợp lệ.')
+ checkOwner(api,owner,id)
+ if(!Object.hasOwn(collections,kind))throw Error('Hồ sơ không hợp lệ.')
  const data={user_uid:id}
  let method
  if(action==='accept'&&kind==='incoming')method='acceptFriendRequest'
@@ -33,21 +113,18 @@ export async function change(api,owner,kind,id,action){
  else if(action==='delete'&&kind!=='friends'){method='deleteFriendRequest';data.direction=kind}
  else throw Error('Thao tác không hợp lệ.')
  if(!(await members(api,owner,kind)).has(id)||api.current()!==owner)throw Error('Danh sách đã thay đổi. Hãy tải lại.')
- const reply=await api.send(method,data)
- const result=reply?.result??reply
- if(!reply||[reply,result,result?.data].some(x=>x?.error||x?.success===false||Number(x?.status)>=400))
-  throw Error('Locket chưa xác nhận thay đổi.')
- const after=await members(api,owner,kind)
- if(after.has(id))throw Error('Đang chờ đồng bộ. Hãy tải lại để kiểm tra.')
- if(action==='accept'&&!(await members(api,owner,'friends')).has(id))
-  throw Error('Chưa xác nhận hai bạn đã kết bạn. Hãy tải lại.')
- return after
+ verifyReply(await api.send(method,data))
+ return confirmState(api,owner,id,async()=>{
+  const after=await members(api,owner,kind)
+  if(after.has(id))return null
+  if(action==='accept'&&!(await members(api,owner,'friends')).has(id))return null
+  return after
+ })
 }
 export async function resend(api,owner,id){
- if(!valid(id)||id===owner||!(await members(api,owner,'outgoing')).has(id)||api.current()!==owner)throw Error('Lời mời đã thay đổi.')
- const reply=await api.send('sendFriendRequest',{user_uid:id,source:'inviteCardPopup'})
- const result=reply?.result??reply
- if([reply,result,result?.data].some(r=>r?.error||r?.success===false||Number(r?.status)>=400))throw Error('Locket từ chối.')
+ checkOwner(api,owner,id)
+ if(!(await members(api,owner,'outgoing')).has(id)||api.current()!==owner)throw Error('Lời mời đã thay đổi.')
+ const result=verifyReply(await api.send('sendFriendRequest',invitation(id)))
  return (result?.success===true||result?.data?.success===true)&&
   (await members(api,owner,'outgoing')).has(id)
 }
@@ -68,6 +145,7 @@ export function mountFriends(api){
  <div id="results" hidden>
  <div id="candidate" role="status"></div>
  <a id="openInvite" target="_blank" rel="noopener noreferrer" hidden>Mở hồ sơ trên Locket ↗</a>
+ <details id="phoneInvite" hidden><summary>Mở hồ sơ bằng mã QR</summary><p>Quét bằng điện thoại để kiểm tra và gửi trong Locket. Sau đó quay lại Sona để đồng bộ.</p><canvas aria-label="Mã QR mở hồ sơ người nhận"></canvas></details>
  <div id="matches"></div>
  <div id="sharing"><h3>${share} Chia sẻ link Locket của bạn</h3>
  <div id="hint" role="status"></div>
@@ -103,7 +181,7 @@ export function mountFriends(api){
     b.innerHTML=icon;b.title=title;b.setAttribute('aria-label',title)
     entry.append(b)
     b.onclick=async()=>{
-     if(changing||!active(v))return
+     if(changing||sending||!active(v))return
      if(!confirm(title+' · '+label.textContent+' ('+id.slice(-5)+')?'))return
      changing=true;b.disabled=true
      try{
@@ -116,10 +194,10 @@ export function mountFriends(api){
        return
       }
       await change(api,owner,kind,id,op)
-      if(active(v)){api.invalidate();load()}
-     }catch{
-      if(active(v)){b.disabled=false;alert(op==='refresh'?'Không thể xác nhận gửi lại. Sona chưa thu hồi lời mời cũ.':'Chưa xác nhận được thay đổi. Hãy làm mới danh sách.')}
-     }finally{changing=false}
+      if(active(v))api.invalidate()
+     }catch(e){
+      if(active(v)){b.disabled=false;alert(failure(e))}
+     }finally{changing=false;schedule()}
     }
    }
    if(kind==='incoming')action('Chấp nhận','accept','✓')
@@ -132,20 +210,52 @@ export function mountFriends(api){
   }
   for(let i=0;i<3;i++)void (async()=>{while(active(v)&&jobs.length)await jobs.shift()()})()
  }
+ let lastFriends=null,observed=null,poll,debounce,loading=false,refreshAgain=false
  async function load(){
+  if(!box.open||api.current()!==owner)return
+  if(loading||changing||sending){refreshAgain=true;return}
+  refreshAgain=false
+  loading=true
+  const seq=opening,user=owner
+  out.textContent='Đang đồng bộ…'
+  const keys=Object.keys(sections)
+  const data=await Promise.allSettled(keys.map(k=>members(api,user,k)))
+  if(seq!==opening||!box.open||api.current()!==user)return
+  loading=false
+  if(changing||sending){refreshAgain=true;return}
   const v=++version
-  people=[];out.textContent='Đang tải…'
-  await Promise.all(Object.keys(sections).map(async kind=>{
-   try{
-    const ids=await members(api,owner,kind)
-    if(active(v))show(kind,ids,v)
-   }catch{if(active(v)){
-    sections[kind].textContent='Chưa tải được '+({incoming:'lời mời đã nhận',outgoing:'lời mời đã gửi',friends:'danh sách bạn bè'})[kind]+'.'
+  people=[]
+  keys.forEach((kind,i)=>{
+   const item=data[i]
+   if(item.status==='fulfilled'){
+    show(kind,item.value,v)
+    if(kind==='friends'){
+     const signature=[...item.value].sort().join(',')
+     if(signature!==lastFriends)api.invalidate()
+     lastFriends=signature
+    }
+   }else{
+    sections[kind].textContent='Chưa tải được '+({incoming:'lời mời đã nhận',outgoing:'lời mời đã gửi',friends:'danh sách bạn bè'})[kind]+'. '+failure(item.reason)
     if(kind==='friends')q('#fTitle span').textContent='Bạn bè'
-   }}
-  }))
-  if(active(v)){out.textContent='';filter()}
+   }
+  })
+  filter()
+  out.textContent=data.every(item=>item.status==='fulfilled')?'Đã cập nhật lúc '+new Date().toLocaleTimeString('vi-VN'):'Một số danh sách chưa được đồng bộ.'
+  if(observed){
+   const found=['friends','outgoing','incoming'].find(k=>data[keys.indexOf(k)].value?.has(observed.uid))
+   if(found)observed.render(found)
+   else if(observed.state&&data.every(item=>item.status==='fulfilled'))observed.check()
+  }
+  if(refreshAgain){refreshAgain=false;schedule()}
  }
+ function schedule(){
+  clearTimeout(debounce)
+  if(!box.open||document.hidden)return
+  debounce=setTimeout(()=>{if(!document.hidden)load()},350)
+ }
+ window.addEventListener('focus',schedule)
+ window.addEventListener('online',schedule)
+ document.addEventListener('visibilitychange',schedule)
  function expand(on){
   q('#friendsList').hidden=!on
   q('#moreFriends').textContent=on?'Thu gọn':'Xem thêm'
@@ -166,6 +276,7 @@ export function mountFriends(api){
   }
  }
  function search(on){
+  if(!on&&!q('#results').hidden)schedule()
   box.scrollTop=0
   q('#newFriend').hidden=on;q('#overview').hidden=on
   q('#query').hidden=q('#results').hidden=!on
@@ -179,67 +290,101 @@ export function mountFriends(api){
  const card=q('#candidate'),field=q('#target'),link=q('#openInvite')
  let generation=0,timer,sending=false
  function reset(){
-  clearTimeout(timer);generation++;card.replaceChildren();link.hidden=true;link.removeAttribute('href')
+  q('#phoneInvite').open=false;q('#phoneInvite').hidden=true
+  observed=null;clearTimeout(timer);generation++;card.replaceChildren();link.hidden=true;link.removeAttribute('href')
  }
- async function relation(user,id){
-  for(const key of ['friends','outgoing','incoming']){
-   if((await members(api,user,key)).has(id))return key
-  }
-  return ''
- }
- const states={friends:'Hai bạn đã là bạn bè.',outgoing:'Đã gửi lời mời. Đang chờ phản hồi.',incoming:'Người này đã mời bạn. Xem mục Đã nhận.'}
- async function find(code,seq,user){
+ const states={friends:'Hai bạn đã là bạn bè.',outgoing:'Đã gửi lời mời. Đang chờ phản hồi.',incoming:'Người này đã mời bạn. Xem mục Lời mời đã nhận.'}
+ async function find(url,seq,user){
   const live=()=>seq===generation&&box.open&&api.current()===user
   try{
-   const r=await fetch('/api/invite',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code}),credentials:'omit',signal:AbortSignal.timeout(10000)})
-   if(!live())return
-   if(!r.ok)throw Error()
-   const {uid}=await r.json()
+   const token=url.split('/').pop()
+   let uid
+   if(url.startsWith('https://locket.camera/links/')){
+    const r=await fetch('/api/invite',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:token}),credentials:'omit',signal:AbortSignal.timeout(10000)})
+    if(!live())return
+    if(!r.ok)throw Error()
+    uid=(await r.json()).uid
+   }else uid=await api.username(token)
    if(!live()||!valid(uid))throw Error()
-   if(uid===user){card.textContent='Đây là liên kết của bạn.';link.hidden=true;return}
+   if(uid===user){card.textContent='Đây là liên kết của bạn.';link.hidden=true;q('#phoneInvite').hidden=true;return}
    const name=await api.identify(uid)
    if(!live()||!name)throw Error()
-   const title=document.createElement('strong'),note=document.createElement('span'),send=document.createElement('button')
-   title.className='grow';title.textContent=name
-   note.textContent='Đang kiểm tra…'
+   const title=make('strong','grow',name),note=make('span',''),send=make('button','yes','Gửi lời mời kết bạn')
+   const retry=make('button','retry','Kiểm tra lại')
    card.replaceChildren(api.face(uid),title,note)
-   const state=await relation(user,uid)
-   if(!live())return
-   if(state){note.textContent=states[state];return}
-   note.textContent=''
-   send.className='yes';send.textContent='Gửi lời mời kết bạn';card.append(send)
+   let revision=0
+   const render=(state,message='')=>{
+    if(!live())return
+    revision++
+    observed.state=state
+    send.remove();retry.remove()
+    note.textContent=message||states[state]||''
+    if(message)card.append(retry)
+    else if(!state){send.disabled=false;card.append(send)}
+   }
+   async function check(){
+    if(!live())return
+    const step=++revision
+    send.remove();retry.remove()
+    note.textContent='Đang kiểm tra…'
+    try{
+     const state=await relationship(api,user,uid)
+     if(step===revision)render(state)
+    }catch(e){if(step===revision)render('',failure(e))}
+   }
+   observed={uid,render,check,state:''}
+   retry.onclick=check
    send.onclick=async()=>{
     if(!live()||sending||changing||!confirm('Gửi lời mời kết bạn đến '+name+'?'))return
-    sending=true;send.disabled=true;note.textContent='Đang kiểm tra…'
+    revision++;sending=true;send.disabled=true;note.textContent='Đang kiểm tra…'
     try{
-     const status=await relation(user,uid)
-     if(!live())return
-     if(status){send.remove();note.textContent=states[status];return}
-     note.textContent='Đang gửi…'
-     await api.send('sendFriendRequest',{user_uid:uid,source:'inviteCardPopup'})
-     const after=await relation(user,uid)
-     if(!after)throw Error()
-     if(live()){send.remove();note.textContent=states[after];load(after)}
-    }catch(e){
-     if(live()){
-      send.remove()
-      note.textContent=/401|403/.test(e.message)?'Locket từ chối yêu cầu. Hãy mở hồ sơ trên Locket để gửi.':'Chưa xác nhận được lời mời. Kiểm tra mục Đã gửi trước khi thử lại.'
-     }
-    }finally{sending=false}
+     const state=await sendInvitation(api,user,uid,live,msg=>{if(live())note.textContent=msg})
+     render(state)
+    }catch(e){render('',failure(e))}
+    finally{sending=false;schedule()}
    }
-  }catch{if(live())card.textContent='Chưa xác minh được hồ sơ hoặc trạng thái bạn bè. Hãy mở link trên Locket.'}
+   await check()
+  }catch(e){
+   if(!live())return
+   card.textContent='Chưa tìm được hồ sơ. Bạn có thể mở liên kết trên Locket.'
+   const retry=make('button','retry','Tìm lại')
+   retry.onclick=()=>field.oninput()
+   card.append(retry)
+  }
  }
- box.onclose=()=>{version++;opening++;people=[];for(const l of Object.values(sections))l.replaceChildren();q('#fTitle span').textContent='Bạn bè';filter();field.value='';reset();q('#mine').value=''}
+ box.onclose=()=>{clearInterval(poll);clearTimeout(debounce);loading=false;refreshAgain=false;version++;opening++;people=[];for(const l of Object.values(sections))l.replaceChildren();q('#fTitle span').textContent='Bạn bè';filter();field.value='';reset();q('#mine').value=''}
  field.oninput=()=>{
   reset();filter();q('#sharing').hidden=!!field.value.trim()
   const url=inviteLink(field.value)
   if(!url){card.textContent=field.value.trim()&&!q('#matches').childElementCount?'Kiểm tra link Locket hoặc tên tài khoản.':'';return}
   if(url.toLowerCase()===q('#mine').value.toLowerCase()){card.textContent='Đây là liên kết của bạn.';return}
-  link.href=url;link.hidden=false
-  if(url.startsWith('https://locket.camera/links/')){
+  link.href=url;link.hidden=false;q('#phoneInvite').hidden=false
+  if(url.startsWith('https://locket.camera/links/')||/^(@|(?:https:\/\/)?locket\.cam\/)/i.test(field.value.trim())){
    card.textContent='Đang tìm hồ sơ…'
-   timer=setTimeout(find,350,url.split('/').pop(),generation,owner)
-  }else card.textContent='Mở hồ sơ rồi nhấn Thêm trong Locket.'
+   timer=setTimeout(find,350,url,generation,owner)
+  }else{
+   const lookup=make('button','retry','Tìm @'+url.split('/').pop())
+   lookup.onclick=()=>{card.textContent='Đang tìm hồ sơ…';find(url,generation,owner)}
+   card.append(lookup)
+  }
+ }
+ async function drawCode(url,canvas){
+     const {default:qr}=await import('./friend-qr.js')
+     const code=qr(0,'M');code.addData(url);code.make()
+     const n=code.getModuleCount(),ctx=canvas.getContext('2d')
+     canvas.width=canvas.height=(n+8)*8;ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height)
+     ctx.fillStyle='black'
+     for(let i=0;i<n;i++)for(let j=0;j<n;j++)if(code.isDark(i,j))ctx.fillRect((j+4)*8,(i+4)*8,8,8)
+ }
+ q('#phoneInvite').ontoggle=async()=>{
+  const panel=q('#phoneInvite')
+  if(!panel.open||link.hidden)return
+  const canvas=q('#phoneInvite canvas'),url=link.href
+  canvas.hidden=true
+  try{
+   await drawCode(url,canvas)
+   if(link.href===url&&panel.open)canvas.hidden=false
+  }catch{panel.open=false;alert('Chưa tạo được mã QR. Hãy mở liên kết trực tiếp.')}
  }
  const mine=q('#mine'),hint=q('#hint')
  async function copy(){
@@ -271,13 +416,8 @@ export function mountFriends(api){
     if(await copy())window.open(dest,'_blank','noopener,noreferrer')
    }else if(key==='qr'){
     try{
-     const {default:qr}=await import('./friend-qr.js')
-     if(mine.value!==url)return
-     const code=qr(0,'M');code.addData(url);code.make()
-     const n=code.getModuleCount(),canvas=q('canvas'),ctx=canvas.getContext('2d')
-     canvas.width=canvas.height=(n+8)*8;ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height)
-     ctx.fillStyle='black'
-     for(let i=0;i<n;i++)for(let j=0;j<n;j++)if(code.isDark(i,j))ctx.fillRect((j+4)*8,(i+4)*8,8,8)
+     await drawCode(url,q('#qrView canvas'))
+     if(mine.value!==url||!box.open)return
      q('#qrView').hidden=false;q('#qrView').scrollIntoView({block:'center'})
     }catch{hint.textContent='Chưa tạo được mã QR. Hãy sao chép link.'}
    }else if(key==='other'){
@@ -296,6 +436,7 @@ export function mountFriends(api){
   document.getElementById('settings').close()
   const seq=++opening
   owner=api.current();box.showModal();search(false);expand(false)
+  poll=setInterval(schedule,30000)
   setLink('');hint.textContent='Đang lấy liên kết…'
   load()
   const url=inviteLink(await api.me())

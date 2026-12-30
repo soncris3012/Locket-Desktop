@@ -8,8 +8,8 @@ async function request(url,token,body,method){
  const headers={}
  if(token)headers.Authorization='Bearer '+token
  if(body)headers['Content-Type']='application/json'
- const r=await fetch(url,{method:method||(body?'POST':'GET'),headers,body:body?JSON.stringify(body):undefined,cache:'no-store',credentials:'omit',redirect:'error'})
- if(!r.ok)throw Error(r.status===403?'Máy chủ từ chối quyền truy cập (403).':r.status===401?'Phiên đã hết hạn. Đăng nhập lại.':r.status===429?'Đã gửi quá nhiều yêu cầu. Hãy thử lại sau.':'Yêu cầu không thành công (HTTP '+r.status+').')
+ const r=await fetch(url,{signal:globalThis.AbortSignal?.timeout?.(20000),method:method||(body?'POST':'GET'),headers,body:body?JSON.stringify(body):undefined,cache:'no-store',credentials:'omit',redirect:'error'})
+ if(!r.ok)throw Error(r.status===403?'Máy chủ từ chối quyền truy cập (403).':r.status===401?'Yêu cầu xác thực bị từ chối (401). Hãy kiểm tra phiên đăng nhập.':r.status===429?'Đã gửi quá nhiều yêu cầu (429). Hãy thử lại sau.':'Yêu cầu không thành công (HTTP '+r.status+').')
  return r.json()
 }
 const explain=e=>e instanceof TypeError?'Trình duyệt không kết nối được dịch vụ. Kiểm tra mạng hoặc quyền truy cập web.':e.message
@@ -1487,13 +1487,29 @@ async function launchMemories(){
 }
 $('guestMemories').onclick=launchMemories
 $('accountMemories').onclick=launchMemories
-import {mountFriends} from './friends.js?v=130sheet'
+import {mountFriends,friendStatus} from './friends.js?v=131sync'
+async function friendProfile(method,data){
+ const uid=session?.localId
+ const r=await request('https://api.locketcamera.com/'+method,session.idToken,{data})
+ if(!uid||session?.localId!==uid)throw Error('Phiên đã thay đổi.')
+ const obj=r?.result?.data??r?.result??r?.data??r
+ return obj?.user??obj?.profile??obj
+}
 mountFriends({
  current:()=>session?.localId,
  read:(path,cursor)=>page(path,null,cursor),
  send:(endpoint,data)=>request('https://api.locketcamera.com/'+endpoint,session.idToken,{data}),
  me:async()=>{await profile(session.localId);return myHandle},
  profile,face,
+ async status(id){
+  const p=await friendProfile('fetchUserV2',{user_uid:id})
+  return p?.uid&&p.uid!==id?'':friendStatus(p?.friendship_status)
+ },
+ async username(username){
+  const p=await friendProfile('getUserByUsername',{username})
+  if(p?.username?.toLowerCase()!==username.toLowerCase())return null
+  return p.uid||p.user_uid
+ },
  identify:async id=>{await profile(id);return names.get(id)},
  invalidate(){
   friendRevision++;contacts.clear();contactsLoaded=false

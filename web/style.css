@@ -304,3 +304,7 @@ body:has(#privacy:not([hidden])) #login{padding-bottom:260px}
 #friendPanel #fReload{margin-top:24px}
 #friendPanel .myLink{margin:12px 0;padding:0 12px;background:#fff1;border-radius:16px}
 #friendPanel #copyMine{flex:none;color:#ffc32a}
+#friendPanel #candidate .retry{background:#fff2;border-radius:16px;min-height:44px;padding:8px 15px;overflow-wrap:anywhere;max-width:100%}
+#friendPanel #candidate span:not(:empty){width:100%;font-size:15px;line-height:1.5}
+#friendPanel #phoneInvite{margin-top:16px;padding:12px 15px;border-radius:16px;background:#ffffff0d}
+#friendPanel #phoneInvite summary{font-size:15px}
