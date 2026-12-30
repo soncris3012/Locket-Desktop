@@ -310,7 +310,8 @@ struct Home: View {
                 Spacer()
                 if tab != 2 {
                     AccountMenu(avatar:account.avatars[account.me]) {
-                        Button("Giao diện và biểu tượng"){customizing=true}
+                        Link("Sona Studio · Tổng kết và xuất album ↗",destination:URL(string:"https://sona-moments.vercel.app/memories.html")!)
+                    Button("Giao diện và biểu tượng"){customizing=true}
                         Button("Nhập ảnh hoặc video…"){pick()}
                     }
                 }
@@ -606,6 +607,7 @@ struct LocketView:View {
                 Spacer()
                 Image(systemName:"heart.square.fill").font(.system(size:78)).foregroundStyle(.yellow)
                 Text("Kết nối Locket").font(.largeTitle.bold())
+                Link("Sona Studio · Tổng kết và xuất album ↗",destination:URL(string:"https://sona-moments.vercel.app/memories.html")!).foregroundStyle(.yellow)
                 Text("Dùng email và mật khẩu của tài khoản trên iPhone.").multilineTextAlignment(.center).foregroundStyle(.secondary)
                 TextField("Email Locket",text:$email).textFieldStyle(.plain).pill()
                 SecureField("Mật khẩu",text:$password).textFieldStyle(.plain).pill().onSubmit{signIn()}

@@ -61,6 +61,25 @@ struct Gallery: View {
     func choose(_ id:String){
         openLatest=false;author=id;selected=nil;limit=120;friends=false;query="";clips=false
     }
+    func albumChoices()->[(String,[RemotePhoto])]{
+        let calendar=Calendar.current,now=Date()
+        let all=items.filter{$0.url != $0.video}
+        let year=all.filter { p in
+            guard let d=p.date,d<=now else{return false}
+            return calendar.isDate(d,equalTo:now,toGranularity:.year)
+        }
+        let month=year.filter { p in
+            guard let d=p.date else{return false}
+            return calendar.isDate(d,equalTo:now,toGranularity:.month)
+        }
+        let past=all.filter { p in
+            guard let d=p.date,d<now else{return false}
+            return calendar.component(.year,from:d)<calendar.component(.year,from:now)
+                && calendar.component(.month,from:d)==calendar.component(.month,from:now)
+                && calendar.component(.day,from:d)==calendar.component(.day,from:now)
+        }
+        return [("Tháng này",month),("Năm nay",year),("Ngày này năm xưa",past)]
+    }
     var top: some View {
         ZStack {
             HStack {
@@ -72,6 +91,17 @@ struct Gallery: View {
                 }.help(newPhoto ? "Xem ảnh mới":"Làm mới bảng tin")
                 Spacer()
                 AccountMenu(avatar:account.avatars[account.me]) {
+                    Menu("Kỷ niệm · Ảnh đã tải"){
+                        let choices=albumChoices()
+                        ForEach(choices.indices,id:\.self){ index in
+                            let choice=choices[index]
+                            Button(choice.0+" · "+String(choice.1.count)){
+                                reel=Playlist(photos:Array(choice.1.prefix(60).reversed()))
+                            }.disabled(choice.1.isEmpty)
+                        }
+                        Text("Phát tối đa 60 ảnh")
+                    }
+                    Link("Sona Studio · Tổng kết và xuất album ↗",destination:URL(string:"https://sona-moments.vercel.app/memories.html")!)
                     Button("Giao diện và biểu tượng"){customizing=true}
                     Button("Ảnh của tôi"){choose(account.me)}
                     Button("Mở thư mục ảnh"){NSWorkspace.shared.open(db.root)}
