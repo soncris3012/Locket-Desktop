@@ -1,0 +1,38 @@
+import assert from 'node:assert/strict'
+import {inviteLink,members,change} from './web/friends.js'
+import {decode} from './web/data.js'
+for (const raw of ['@sona_test','sona_test','https://locket.cam/sona_test/','locket.cam/sona_test'])assert.equal(inviteLink(raw),'https://locket.cam/sona_test')
+for(const raw of ['https://locket.cam.example.org/test','https://locket.cam/@x','https://locket.cam/../p','javascript:alert(1)','http://locket.cam/name','',null])assert.equal(inviteLink(raw),'')
+const fixture=()=>({
+ user:'me',sent:[],incoming_friend_requests:['one','two','two'],outgoing_friend_requests:['three'],friends:['four'],
+ current(){return this.user},
+ async read(path,cursor){
+  assert.match(path,/^users\/me\/(incoming_friend_requests|outgoing_friend_requests|friends)$/)
+  const ids=this[path.split('/').pop()],i=Number(cursor||0)
+  return {items:ids.slice(i,i+1).map(id=>decode({name:path+'/'+id,fields:{}})),next:i+1<ids.length?String(i+1):null}
+ },
+ async send(method,data){
+  const uid=data.user_uid;this.sent.push([method,data])
+  const key=method==='removeFriend'?'friends':(data.direction||'incoming')+'_friend_requests'
+  this[key]=this[key].filter(id=>id!==uid)
+  if(method==='acceptFriendRequest')this.friends.push(uid)
+  return {result:{data:{user_uid:uid}}}
+ }
+})
+const api=fixture()
+assert.deepEqual([...await members(api,'me','incoming')],['one','two'])
+await change(api,'me','incoming','two','accept')
+await change(api,'me','outgoing','three','delete')
+await change(api,'me','incoming','one','delete')
+await change(api,'me','friends','four','remove')
+assert.deepEqual(api.friends,['two'])
+assert.deepEqual(api.sent,[['acceptFriendRequest',{user_uid:'two'}],['deleteFriendRequest',{user_uid:'three',direction:'outgoing'}],['deleteFriendRequest',{user_uid:'one',direction:'incoming'}],['removeFriend',{user_uid:'four'}]])
+for(const args of [['incoming','two','accept'],['friends','two','delete'],['outgoing','three','accept'],['incoming','me','delete']])await assert.rejects(change(api,'me',...args))
+assert.equal(api.sent.length,4)
+for(const send of [async()=>({result:{error:'denied'}}),async()=>({result:{success:true}}),async()=>{throw Error('403')},async function(){this.incoming_friend_requests=[];return {result:{}}}]){
+ const a=fixture();a.send=send
+ await assert.rejects(change(a,'me','incoming','one','accept'))
+}
+await assert.rejects(members({...fixture(),read:async()=>({items:[],next:'loop'})},'me','incoming'))
+await assert.rejects(members(fixture(),'others','friends'))
+console.log('PASS invite URLs, paginated Firestore fixtures, accept, decline, cancel, unfriend, stale requests, denial and missing confirmation')
