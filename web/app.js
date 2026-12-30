@@ -1487,7 +1487,7 @@ async function launchMemories(){
 }
 $('guestMemories').onclick=launchMemories
 $('accountMemories').onclick=launchMemories
-import {mountFriends} from './friends.js?v=129invite'
+import {mountFriends} from './friends.js?v=130sheet'
 mountFriends({
  current:()=>session?.localId,
  read:(path,cursor)=>page(path,null,cursor),

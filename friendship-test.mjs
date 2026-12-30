@@ -43,3 +43,13 @@ const tag='<meta property="og:image" content="https://firebasestorage.googleapis
 assert.equal(recipient(tag),'abc123')
 assert.equal(recipient(tag+tag.replace('abc123','def456')),null)
 assert.equal(recipient(tag.replace('googleapis.com','example.org')),null)
+import {resend} from './web/friends.js'
+const retry=fixture()
+retry.send=async(method,payload)=>{retry.sent.push([method,payload]);return {result:{success:true}}}
+assert.equal(await resend(retry,'me','three'),true)
+assert.deepEqual(retry.sent,[['sendFriendRequest',{user_uid:'three',source:'inviteCardPopup'}]])
+await assert.rejects(resend(retry,'me','one'))
+retry.send=async()=>({result:{}})
+assert.equal(await resend(retry,'me','three'),false)
+retry.send=async()=>({result:{error:'denied'}})
+await assert.rejects(resend(retry,'me','three'))
