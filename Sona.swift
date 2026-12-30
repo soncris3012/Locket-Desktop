@@ -40,6 +40,18 @@ struct Home: View {
     @State private var preparing=false
     func clearClip(){draftPlayer?.pause();draftPlayer=nil;clip=nil}
     @State var caption = ""
+    @State private var captionStyle: CaptionStyle = .standard
+    @State private var activeFilter: CameraFilter = .original
+    @State private var showFilterTray = false
+    @State private var showEffects = false
+    @State private var showCaptionStudio = false
+    @State private var captureMode: CaptureMode = .single
+    @State private var capturedShots = [CGImage]()
+    @State private var flashOn = false
+    @State private var flashOverlay = false
+    @State private var videoMode = false
+    @State private var privateOnly = false
+    @State private var selectedRecipients = Set<String>()
     @State var reviewPost=false
     @State var sending=false
     @State var month = Date()
@@ -52,13 +64,98 @@ struct Home: View {
     @State var countdown: Task<Void,Never>?
     let cal = Calendar.current
     var photos: [Moment] { db.records.photos }
+    private var composedCaption: String {
+        let trimmed = caption.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "" }
+        if !captionStyle.prefix.isEmpty && !trimmed.hasPrefix(captionStyle.prefix) {
+            return captionStyle.prefix + trimmed
+        }
+        return trimmed
+    }
+    private func resetDraft() {
+        account.receipt = nil
+        clearClip()
+        pending = nil
+        caption = ""
+        captionStyle = .standard
+        capturedShots = []
+        privateOnly = false
+        selectedRecipients.removeAll()
+    }
+    private func handleRecordedVideo(_ movURL: URL) {
+        preparing = true
+        Task { @MainActor in
+            defer {
+                preparing = false
+                try? FileManager.default.removeItem(at: movURL)
+            }
+            do {
+                let asset = AVURLAsset(url: movURL)
+                let mp4URL = FileManager.default.temporaryDirectory.appendingPathComponent("sona-\(UUID().uuidString).mp4")
+                defer { try? FileManager.default.removeItem(at: mp4URL) }
+                guard let exporter = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetMediumQuality) else {
+                    throw Issue("Không xuất được video MP4.")
+                }
+                exporter.shouldOptimizeForNetworkUse = true
+                try await exporter.export(to: mp4URL, as: .mp4)
+                let bytes = try Data(contentsOf: mp4URL)
+                guard !bytes.isEmpty, bytes.count <= 10_000_000 else {
+                    throw Issue("Video ghi được vượt quá 10 MB.")
+                }
+                let mp4Asset = AVURLAsset(url: mp4URL)
+                let gen = AVAssetImageGenerator(asset: mp4Asset)
+                gen.appliesPreferredTrackTransform = true
+                gen.maximumSize = CGSize(width: 1080, height: 1080)
+                let (thumb, _) = try await gen.image(at: .zero)
+                // Keep a copy in tmp for playback preview
+                let previewURL = FileManager.default.temporaryDirectory.appendingPathComponent("sona-preview-\(UUID().uuidString).mp4")
+                try bytes.write(to: previewURL)
+                clearClip()
+                clip = bytes
+                draftPlayer = AVPlayer(url: previewURL)
+                draftPlayer?.play()
+                account.receipt = nil
+                pending = thumb
+                caption = ""
+                captionStyle = .standard
+                stop()
+            } catch {
+                db.error = error.localizedDescription
+            }
+        }
+    }
+    private func acceptShot(_ raw: CGImage) {
+        let filtered = activeFilter == .original ? raw : activeFilter.apply(to: raw)
+        if captureMode == .single {
+            account.receipt = nil
+            pending = filtered
+            stop()
+            return
+        }
+        capturedShots.append(filtered)
+        if capturedShots.count >= captureMode.requiredShots {
+            account.receipt = nil
+            pending = StudioCompositor.compose(mode: captureMode, shots: capturedShots) ?? filtered
+            capturedShots = []
+            stop()
+        }
+    }
+    private func saveCurrentToMac() {
+        guard let img = pending else { return }
+        do {
+            try db.add(img, caption: composedCaption)
+            db.error = "Đã lưu ảnh vào Kỷ niệm trên Mac."
+        } catch {
+            db.error = error.localizedDescription
+        }
+    }
     var body: some View {
         ZStack {
             LinearGradient(colors:tab == 1 ? Array(palettes[style].prefix(2)) : [Color(red:0.14,green:0.085,blue:0.07),Color(red:0.22,green:0.13,blue:0.15)],startPoint:.topLeading,endPoint:.bottomTrailing).ignoresSafeArea()
             if account.signed && tab == 3 {
                 Gallery(account:account,db:db,tab:$tab,openLatest:$openLatest)
             } else {
-            VStack(spacing:18) {
+            VStack(spacing:14) {
                 if tab != 3 { header }
                 if account.signed && tab == 0 {
                     Picker("Nguồn",selection:$localCalendar){Text("Locket").tag(false);Text("Trên Mac").tag(true)}.pickerStyle(.segmented).labelsHidden()
@@ -71,15 +168,20 @@ struct Home: View {
                 } else if tab == 2 {
                     if account.signed && chatMode==0 {Inbox(account:account)} else if account.signed && chatMode==1 {CloudFriends(account:account,db:db)} else {Spacer();Button("Đăng nhập Locket để xem tin nhắn"){tab=3}.pill();Spacer()}
                 } else { LocketView(account:account,db:db) }
-                HStack(spacing:0) {
-                    ForEach(0..<4) { i in
-                        Button { tab = i } label:{
-                            Image(systemName:["calendar","house.fill","bubble.left.fill","heart.fill"][i]).font(.title2).frame(width:74,height:52)
-                                .foregroundStyle(.white.opacity(tab == i ? 1:0.48)).background(.black.opacity(tab == i ? 0.32:0),in:Capsule())
-                        }.help(["Kỷ niệm","Camera","Trò chuyện","Locket"][i])
-                    }
-                }.padding(5).background(.white.opacity(0.13),in:Capsule()).overlay(Capsule().stroke(.white.opacity(0.18)))
-            }.padding(.horizontal,24).padding(.vertical,20).frame(maxWidth:615)
+                if !(tab == 1 && pending != nil) {
+                    HStack(spacing:0) {
+                        ForEach(0..<4) { i in
+                            Button { tab = i } label:{
+                                Image(systemName:["calendar","house.fill","bubble.left.fill","heart.fill"][i]).font(.title2).frame(width:74,height:52)
+                                    .foregroundStyle(.white.opacity(tab == i ? 1:0.48)).background(.black.opacity(tab == i ? 0.32:0),in:Capsule())
+                            }.help(["Kỷ niệm","Camera","Trò chuyện","Locket"][i])
+                        }
+                    }.padding(5).background(.white.opacity(0.13),in:Capsule()).overlay(Capsule().stroke(.white.opacity(0.18)))
+                }
+            }.padding(.horizontal,24).padding(.vertical,18).frame(maxWidth:615)
+            }
+            if flashOverlay {
+                Color.white.opacity(0.92).ignoresSafeArea().allowsHitTesting(false)
             }
         }.buttonStyle(.plain).font(.system(.body,design:.rounded,weight:.semibold)).foregroundStyle(.white)
         .frame(minWidth:390,minHeight:600)
@@ -97,19 +199,21 @@ struct Home: View {
                     Text(clip==nil ? "Đăng lên Locket":"Đăng video gốc").font(.title2.bold())
                     Image(decorative:image,scale:1).resizable().scaledToFill().frame(width:270,height:270).clipped().clipShape(RoundedRectangle(cornerRadius:32))
                     if clip != nil {Text("Gửi tệp gốc, gồm âm thanh và siêu dữ liệu nếu có.").font(.caption).multilineTextAlignment(.center)}
-                    if !caption.isEmpty {Text(caption).lineLimit(4)}
-                    Label("Tất cả bạn bè trên Locket",systemImage:"person.2.fill").foregroundStyle(.yellow)
+                    if !composedCaption.isEmpty {Text(composedCaption).lineLimit(4)}
+                    Label(selectedRecipients.isEmpty ? "Tất cả bạn bè trên Locket" : "Gửi đến \(selectedRecipients.count) người bạn",systemImage:"person.2.fill").foregroundStyle(.yellow)
                     HStack {
                         Button("Hủy"){reviewPost=false}.keyboardShortcut(.cancelAction)
-                        Button("Đăng cho tất cả bạn bè") {
+                        Button(selectedRecipients.isEmpty ? "Đăng cho tất cả bạn bè" : "Đăng ngay") {
                             guard !sending else{return}
-                            let owner=account.me, text=caption, movie=clip
+                            let owner=account.me, text=composedCaption, movie=clip
+                            let recips = Array(selectedRecipients)
+                            let tColor = captionStyle.textColor, bColors = captionStyle.bgColors
                             sending=true;reviewPost=false
                             Task { @MainActor in
                                 defer {sending=false}
                                 do {
-                                    try await account.publish(image,caption:text,owner:owner,clip:movie)
-                                    clearClip();pending=nil;caption="";tab=3
+                                    try await account.publish(image,caption:text,owner:owner,clip:movie,recipients:recips,textColor:tColor,bgColors:bColors)
+                                    resetDraft();tab=3
                                     db.error="Locket đã xác nhận bài đăng."
                                 } catch {db.error=error.localizedDescription}
                             }
@@ -119,7 +223,24 @@ struct Home: View {
             }
         }
         .sheet(isPresented:$customizing){LooksPanel(photos:account.photos)}
-        .task {if icon>=0 {NSApp.applicationIconImage=DockArt.image(icon)};await account.restore()}
+        .sheet(isPresented:$showEffects) {
+            EffectsStudioSheet(selectedFilter: $activeFilter, captureMode: $captureMode) { mode in
+                captureMode = mode
+                capturedShots = []
+                if mode != .single { videoMode = false }
+            }
+        }
+        .sheet(isPresented:$showCaptionStudio) {
+            CaptionStudioSheet(account: account, caption: $caption, style: $captionStyle)
+        }
+        .onChange(of: activeFilter) { _, f in
+            cam.frameTransform = f == .original ? nil : { f.apply(to: $0) }
+        }
+        .task {
+            cam.onClipRecorded = { url in handleRecordedVideo(url) }
+            if icon>=0 {NSApp.applicationIconImage=DockArt.image(icon)}
+            await account.restore()
+        }
         .onChange(of:phase){if phase == .active {Task{await account.resumeSession();await account.pollRecent()}}}
         .task(id:phase) {
             while !Task.isCancelled && phase == .active {
@@ -147,7 +268,7 @@ struct Home: View {
             stop()
         }
         .onChange(of:account.signed) {
-            if !account.signed {clearClip();pending=nil;caption="";reviewPost=false;chatMode=0;tab=3}
+            if !account.signed {resetDraft();reviewPost=false;chatMode=0;tab=3}
         }
         .onDisappear { stop() }
         .sheet(isPresented:Binding(get:{!list.isEmpty},set:{if !$0 {list=[];playing=false}})) { viewer }
@@ -155,16 +276,40 @@ struct Home: View {
     }
     var header: some View {
         ZStack {
-            if tab == 1 {
-                Button { chatMode=1;tab = 2 } label:{Label(account.signed ? account.friendCount+" bạn Locket" : "Bạn Locket",systemImage:"person.2.fill").pill()}
-            } else { Text(tab == 0 ? "Kỷ niệm":"Trò chuyện").font(.title2.bold()) }
-            HStack {
-                Button { NSWorkspace.shared.open(db.root) } label:{Image(systemName:"folder.fill").pill()}.help("Mở thư mục dữ liệu trên Mac")
-                Spacer()
-                if tab != 2 {
+            if tab == 1 && pending != nil {
+                Text("Gửi đến...").font(.title3.bold())
+                HStack {
+                    Spacer()
+                    Button { saveCurrentToMac() } label: {
+                        Image(systemName: "arrow.down.to.line").font(.title3).frame(width: 40, height: 40).background(.white.opacity(0.12), in: Circle())
+                    }.help("Lưu ảnh về Mac").disabled(clip != nil)
+                }
+            } else if tab == 1 {
+                Button { chatMode=1;tab = 2 } label:{Label(account.signed ? account.friendCount+" người bạn" : "Bạn Locket",systemImage:"person.2.fill").pill()}
+                HStack {
+                    Button {
+                        if account.signed { Task { await account.pollRecent(); await account.update() } }
+                        else { NSWorkspace.shared.open(db.root) }
+                    } label: {
+                        Image(systemName: "megaphone.fill").frame(width: 42, height: 42).background(.white.opacity(0.12), in: Circle())
+                    }.help("Làm mới bảng tin")
+                    Spacer()
                     AccountMenu(avatar:account.avatars[account.me]) {
                         Button("Giao diện và biểu tượng"){customizing=true}
                         Button("Nhập ảnh hoặc video…"){pick()}
+                        Button("Mở thư mục ảnh"){NSWorkspace.shared.open(db.root)}
+                    }
+                }
+            } else {
+                Text(tab == 0 ? "Kỷ niệm":"Trò chuyện").font(.title2.bold())
+                HStack {
+                    Button { NSWorkspace.shared.open(db.root) } label:{Image(systemName:"folder.fill").pill()}.help("Mở thư mục dữ liệu trên Mac")
+                    Spacer()
+                    if tab != 2 {
+                        AccountMenu(avatar:account.avatars[account.me]) {
+                            Button("Giao diện và biểu tượng"){customizing=true}
+                            Button("Nhập ảnh hoặc video…"){pick()}
+                        }
                     }
                 }
             }
@@ -193,38 +338,63 @@ struct Home: View {
                         let bytes=try Data(contentsOf:url)
                         guard bytes.count==size else{throw Issue("Tệp đã thay đổi.")}
                         clearClip();clip=bytes;draftPlayer=AVPlayer(playerItem:AVPlayerItem(asset:asset))
-                        account.receipt=nil;pending=image;caption="";tab=1
+                        account.receipt=nil;pending=image;caption="";captionStyle = .standard;tab=1
                     }catch{db.error=error.localizedDescription}
                 }
                 return
             }
             guard let image = Store.load(url) else {db.error="Không đọc được ảnh.";return}
             clearClip()
-            account.receipt=nil;pending=image;caption="";tab=1
+            tab = 1
+            acceptShot(image)
         }
     }
     func shutter() {
         if clip != nil {draftPlayer?.pause();if account.receipt==nil && account.signed {reviewPost=true};return}
         if let pending {
-            do {try db.add(pending,caption:caption); account.receipt=nil;clearClip();self.pending=nil;caption="";month=Date();localCalendar=true;tab=0} catch {db.error=error.localizedDescription}
+            do {try db.add(pending,caption:composedCaption); resetDraft();month=Date();localCalendar=true;tab=0} catch {db.error=error.localizedDescription}
         } else if cam.frame == nil {cam.start()}
+        else if videoMode {
+            if cam.recording { cam.stopRecording() }
+            else { cam.startRecording() }
+        }
         else if seconds>0 {countdown?.cancel();seconds=0}
         else {
             countdown = Task { @MainActor in
                 if timer {for i in [3,2,1] {seconds=i;do {try await Task.sleep(for:.seconds(1))} catch{return}}}
                 guard !Task.isCancelled else {return}
-                account.receipt=nil;pending=cam.frame;stop()
+                if flashOn {
+                    flashOverlay = true
+                    try? await Task.sleep(for: .milliseconds(160))
+                    flashOverlay = false
+                }
+                if let frame = cam.frame {
+                    // Frame already has live filter applied by Camera, so pass directly
+                    if captureMode == .single {
+                        account.receipt = nil
+                        pending = frame
+                        stop()
+                    } else {
+                        capturedShots.append(frame)
+                        if capturedShots.count >= captureMode.requiredShots {
+                            account.receipt = nil
+                            pending = StudioCompositor.compose(mode: captureMode, shots: capturedShots) ?? frame
+                            capturedShots = []
+                            stop()
+                        }
+                    }
+                }
             }
         }
     }
     var camera: some View {
-        VStack(spacing:15) {
+        VStack(spacing:12) {
             GeometryReader { g in
                 let side = min(g.size.width,g.size.height)
                 ZStack {
                     Color.black.opacity(0.28)
                     if let draftPlayer {MovieSurface(player:draftPlayer)} else if let image = pending ?? cam.frame {
-                        Image(decorative:image,scale:1).resizable().scaledToFit()
+                        Image(decorative:image,scale:1).resizable().scaledToFill().frame(width:side,height:side).clipped()
                     } else {
                         VStack(spacing:17) {
                             Image(systemName:"camera.aperture").font(.system(size:82,weight:.thin)).foregroundStyle(pink)
@@ -235,52 +405,299 @@ struct Home: View {
                         }.padding()
                     }
                     if seconds>0 {Text(String(seconds)).font(.system(size:80)).shadow(radius:8)}
-                    if pending == nil {
-                        VStack {HStack {
-                            Image(systemName:"lock.fill").help("Chỉ gửi sau khi bạn xác nhận")
+                    if cam.recording {
+                        VStack {
+                            HStack(spacing: 6) {
+                                Circle().fill(.red).frame(width: 10, height: 10)
+                                Text(String(format: "%.1fs / 10s", cam.recordSeconds)).monospacedDigit().font(.caption.bold())
+                            }.padding(.horizontal, 12).padding(.vertical, 6).background(.black.opacity(0.55), in: Capsule())
                             Spacer()
-                            Button {timer.toggle()} label:{Label(timer ? "3s":"",systemImage:"timer").foregroundStyle(timer ? pink:.white)}.help("Hẹn giờ 3 giây")
-                        }.font(.title2);Spacer()}.padding(27).shadow(radius:3)
+                        }.padding(.top, 16)
                     }
-                }.frame(width:side,height:side).clipShape(RoundedRectangle(cornerRadius:side*0.155)).overlay(RoundedRectangle(cornerRadius:side*0.155).stroke(.white.opacity(0.12))).position(x:g.size.width/2,y:g.size.height/2)
-            }
-            if pending != nil && account.receipt == nil {TextField("Thêm chú thích…",text:$caption).textFieldStyle(.plain).pill()}
-            HStack {
-                Button {pick()} label:{Image(systemName:"photo.on.rectangle.angled").font(.title).frame(width:62,height:50)}.help("Chọn ảnh hoặc MP4 · 10 giây, 10 MB")
-                Spacer()
-                Button(action:shutter) {
-                    Circle().fill(.white).frame(width:67,height:67).padding(6).overlay(Circle().stroke(palettes[style][2],lineWidth:4))
-                        .overlay(Image(systemName:pending == nil ? (seconds>0 ? "xmark":"camera.fill"):"checkmark").font(.title).foregroundStyle(.purple))
-                }.help(pending == nil ? "Mở camera hoặc chụp":"Lưu ảnh")
-                Spacer()
-                Button {stop();account.receipt=nil;clearClip();pending=nil;caption=""} label:{Image(systemName:"xmark.circle").font(.title).frame(width:62,height:50)}.disabled(pending == nil && cam.frame == nil && cam.status.isEmpty).help("Hủy ảnh và tắt camera")
-            }.padding(.horizontal,24)
-            if pending != nil && account.receipt != nil {
-                HStack {
-                    Button(sending ? "Đang kiểm tra…" : "Kiểm tra lại") {
-                        sending=true
-                        Task { @MainActor in
-                            defer {sending=false}
-                            do {
-                                try await account.checkPost()
-                                clearClip();pending=nil;caption="";tab=3;db.error="Đã tìm thấy bài trong lịch sử Locket."
-                            } catch {db.error=error.localizedDescription}
+                    // Multi-shot Photobooth / Dual Capture indicator
+                    if pending == nil && captureMode != .single {
+                        VStack {
+                            HStack(spacing: 8) {
+                                Text("\(captureMode.title) · \(capturedShots.count)/\(captureMode.requiredShots)")
+                                    .font(.caption.bold())
+                                Button { captureMode = .single; capturedShots = [] } label: {
+                                    Image(systemName: "xmark.circle.fill")
+                                }
+                            }
+                            .padding(.horizontal, 12).padding(.vertical, 6)
+                            .background(.black.opacity(0.6), in: Capsule())
+                            Spacer()
+                        }.padding(.top, 14)
+                    }
+                    // Live Viewfinder Controls (matches 00:00–00:08)
+                    if pending == nil {
+                        VStack {
+                            HStack(alignment: .top) {
+                                VStack(spacing: 12) {
+                                    Button { flashOn.toggle() } label: {
+                                        Image(systemName: flashOn ? "bolt.fill" : "bolt.slash.fill")
+                                            .foregroundStyle(flashOn ? .yellow : .white)
+                                            .frame(width: 36, height: 36).background(.black.opacity(0.32), in: Circle())
+                                    }.help("Đèn flash màn hình")
+                                    Button { cam.micEnabled.toggle() } label: {
+                                        Image(systemName: cam.micEnabled ? "mic.fill" : "mic.slash.fill")
+                                            .foregroundStyle(cam.micEnabled ? .white : .red.opacity(0.85))
+                                            .frame(width: 36, height: 36).background(.black.opacity(0.32), in: Circle())
+                                    }.help(cam.micEnabled ? "Quay video có tiếng" : "Tắt tiếng micro")
+                                }
+                                Spacer()
+                                Button { timer.toggle() } label: {
+                                    HStack(spacing: 4) {
+                                        Image(systemName: "timer")
+                                        if timer { Text("3s").font(.caption.bold()) }
+                                    }
+                                    .foregroundStyle(timer ? .yellow : .white)
+                                    .padding(.horizontal, timer ? 10 : 0).frame(minWidth: 36, minHeight: 36)
+                                    .background(.black.opacity(0.32), in: Capsule())
+                                }.help("Hẹn giờ 3 giây")
+                            }
+                            Spacer()
+                            // Bottom viewfinder bar: Filter carousel or Zoom + Effects
+                            if showFilterTray {
+                                VStack(spacing: 6) {
+                                    Text(activeFilter.rawValue)
+                                        .font(.caption.bold()).tracking(0.8)
+                                        .padding(.horizontal, 10).padding(.vertical, 3)
+                                        .background(.black.opacity(0.5), in: Capsule())
+                                    HStack(spacing: 10) {
+                                        Button { withAnimation(.snappy) { showFilterTray = false } } label: {
+                                            Image(systemName: "xmark").font(.subheadline.bold())
+                                                .frame(width: 34, height: 34).background(.black.opacity(0.45), in: Circle())
+                                        }
+                                        ScrollView(.horizontal, showsIndicators: false) {
+                                            HStack(spacing: 10) {
+                                                ForEach(CameraFilter.quickModes) { f in
+                                                    let on = activeFilter == f
+                                                    Button { withAnimation(.snappy) { activeFilter = f } } label: {
+                                                        Image(systemName: f.icon).font(.body)
+                                                            .foregroundStyle(on ? .black : f.accent)
+                                                            .frame(width: 38, height: 38)
+                                                            .background(on ? f.accent : .black.opacity(0.45), in: RoundedRectangle(cornerRadius: 12))
+                                                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(on ? .white : .white.opacity(0.2), lineWidth: on ? 2 : 1))
+                                                    }.help(f.rawValue)
+                                                }
+                                            }
+                                        }
+                                        Button { showEffects = true } label: {
+                                            Image(systemName: "sparkles").font(.subheadline.bold())
+                                                .frame(width: 34, height: 34).background(.black.opacity(0.45), in: Circle())
+                                        }.help("Thêm bộ lọc & Photobooth")
+                                    }
+                                }
+                            } else {
+                                HStack {
+                                    Button { withAnimation(.snappy) { showFilterTray = true } } label: {
+                                        Image(systemName: "camera.filters").font(.title3)
+                                            .foregroundStyle(activeFilter == .original ? .white : activeFilter.accent)
+                                            .frame(width: 38, height: 38).background(.black.opacity(0.35), in: Circle())
+                                    }.help("Chế độ máy ảnh (Digicam, Noir, Fisheye…)")
+                                    Spacer()
+                                    Button { cam.zoomed.toggle() } label: {
+                                        Group {
+                                            if cam.zoomed { Text("2×").font(.caption.bold()) }
+                                            else { Image(systemName: "arrow.up.left.and.arrow.down.right").font(.subheadline) }
+                                        }
+                                        .frame(width: 36, height: 36).background(.black.opacity(0.35), in: Circle())
+                                    }.help("Thu phóng 1× / 2×")
+                                    Spacer()
+                                    Button { showEffects = true } label: {
+                                        Image(systemName: "sparkles").font(.title3)
+                                            .foregroundStyle(captureMode == .single ? .white : .yellow)
+                                            .frame(width: 38, height: 38).background(.black.opacity(0.35), in: Circle())
+                                    }.help("Photobooth, Chụp Kép & Bộ lọc AI")
+                                }
+                            }
+                        }.padding(18).shadow(radius: 3)
+                    } else if account.receipt == nil {
+                        // Post-capture live caption overlay pill inside viewfinder (matches 02:01–02:03)
+                        VStack {
+                            Spacer()
+                            HStack(spacing: 6) {
+                                if !captionStyle.prefix.isEmpty && !caption.isEmpty {
+                                    Text(captionStyle.prefix).foregroundStyle(captionStyle.swiftTextColor)
+                                }
+                                TextField("Thêm một tin nhắn", text: $caption)
+                                    .textFieldStyle(.plain)
+                                    .multilineTextAlignment(.center)
+                                    .foregroundStyle(captionStyle.swiftTextColor)
+                            }
+                            .padding(.horizontal, 16).padding(.vertical, 9)
+                            .background(LinearGradient(colors: captionStyle.swiftBgColors, startPoint: .leading, endPoint: .trailing), in: Capsule())
+                            .overlay(Capsule().stroke(.white.opacity(0.22)))
+                            .frame(maxWidth: side * 0.84)
+                            .padding(.bottom, 16)
                         }
-                    }.pill(.yellow).foregroundStyle(.black)
-                    Button("Đã thấy trên iPhone"){account.receipt=nil;clearClip();pending=nil;caption="";tab=3}.pill()
-                }
-            } else if pending != nil {
+                    }
+                }.frame(width:side,height:side).clipShape(RoundedRectangle(cornerRadius:side*0.155)).overlay(RoundedRectangle(cornerRadius:side*0.155).stroke(.white.opacity(0.14))).position(x:g.size.width/2,y:g.size.height/2)
+            }
+
+            if pending == nil {
+                // Photo / Video mode pill
+                HStack(spacing: 4) {
+                    Button { videoMode = false } label: {
+                        Text("Ảnh").font(.caption.bold()).padding(.horizontal, 12).padding(.vertical, 5)
+                            .background(!videoMode ? .white.opacity(0.2) : .clear, in: Capsule())
+                    }
+                    Button { videoMode = true; captureMode = .single; capturedShots = [] } label: {
+                        Label("Video có tiếng", systemImage: "video.fill").font(.caption.bold()).padding(.horizontal, 12).padding(.vertical, 5)
+                            .background(videoMode ? Color.red.opacity(0.75) : .clear, in: Capsule())
+                    }
+                }.padding(3).background(.black.opacity(0.22), in: Capsule())
+
+                // Shutter row (Gallery | Shutter | Flip)
                 HStack {
-                    if clip==nil {Button("Lưu trên Mac",action:shutter).pill()}
-                    Button {
-                        if account.signed {draftPlayer?.pause();reviewPost=true} else {tab=3}
-                    } label:{
-                        Label(sending ? "Đang gửi…" : (account.signed ? "Đăng lên Locket":"Đăng nhập Locket"),systemImage:"paperplane.fill").pill(.yellow).foregroundStyle(.black)
+                    Button { pick() } label: {
+                        Image(systemName: "photo.on.rectangle.angled").font(.title2).frame(width: 58, height: 50)
+                    }.help("Đăng ảnh hoặc MP4 từ thư viện")
+                    Spacer()
+                    Button(action: shutter) {
+                        ZStack {
+                            Circle().stroke(videoMode ? Color.red : (activeFilter == .original ? palettes[style][2] : activeFilter.accent), lineWidth: 4.5)
+                                .frame(width: 76, height: 76)
+                            if cam.recording {
+                                RoundedRectangle(cornerRadius: 8).fill(.red).frame(width: 28, height: 28)
+                            } else {
+                                Circle().fill(videoMode ? Color.red : Color.white).frame(width: 62, height: 62)
+                                if seconds > 0 {
+                                    Image(systemName: "xmark").font(.title2).foregroundStyle(.black)
+                                }
+                            }
+                        }
+                    }.help(videoMode ? (cam.recording ? "Dừng quay" : "Quay video có tiếng") : "Chụp ảnh")
+                    Spacer()
+                    Button { cam.mirrored.toggle() } label: {
+                        Image(systemName: "arrow.triangle.2.circlepath").font(.title2).frame(width: 58, height: 50)
+                    }.help("Lật / đổi góc camera")
+                }.padding(.horizontal, 26)
+
+                // History pill (matches 00:01–00:06)
+                Button { if account.signed { tab = 3 } else { show(photos) } } label: {
+                    HStack(spacing: 8) {
+                        Text("\(account.signed ? account.photos.count : photos.count)")
+                            .font(.caption.bold()).padding(.horizontal, 7).padding(.vertical, 3)
+                            .background(palettes[style][2].opacity(0.85), in: RoundedRectangle(cornerRadius: 7))
+                            .foregroundStyle(.black)
+                        Text("Lịch sử")
+                        Image(systemName: "chevron.down").font(.caption)
+                    }.font(.subheadline.bold())
+                }
+            } else {
+                // Style indicator dots (tap to cycle caption styles, matches 02:01–02:03)
+                if account.receipt == nil {
+                    HStack(spacing: 7) {
+                        ForEach(CaptionStyle.presets, id: \.id) { preset in
+                            Button { withAnimation(.snappy) { captionStyle = preset } } label: {
+                                Circle()
+                                    .fill(captionStyle.id == preset.id ? Color.white : Color.white.opacity(0.32))
+                                    .frame(width: captionStyle.id == preset.id ? 8 : 6, height: captionStyle.id == preset.id ? 8 : 6)
+                            }.help(preset.title)
+                        }
                     }
                 }
+
+                // Post-capture action row: X | Send | Aa+ (matches 02:01–02:03)
+                if account.receipt != nil {
+                    HStack {
+                        Button(sending ? "Đang kiểm tra…" : "Kiểm tra lại") {
+                            sending = true
+                            Task { @MainActor in
+                                defer { sending = false }
+                                do {
+                                    try await account.checkPost()
+                                    resetDraft(); tab = 3; db.error = "Đã tìm thấy bài trong lịch sử Locket."
+                                } catch { db.error = error.localizedDescription }
+                            }
+                        }.pill(.yellow).foregroundStyle(.black)
+                        Button("Đã thấy trên iPhone") { resetDraft(); tab = 3 }.pill()
+                    }
+                } else {
+                    HStack {
+                        Button { resetDraft(); cam.start() } label: {
+                            Image(systemName: "xmark").font(.title2.bold()).frame(width: 52, height: 52).background(.white.opacity(0.12), in: Circle())
+                        }.help("Hủy và chụp lại")
+                        Spacer()
+                        Button {
+                            if privateOnly || !account.signed {
+                                if clip != nil {
+                                    if !account.signed { tab = 3 }
+                                    else { db.error = "Video chỉ hỗ trợ đăng lên Locket." }
+                                } else {
+                                    shutter()
+                                }
+                            } else {
+                                draftPlayer?.pause()
+                                reviewPost = true
+                            }
+                        } label: {
+                            Image(systemName: privateOnly ? "square.and.arrow.down.fill" : "paperplane.fill")
+                                .font(.title2.bold())
+                                .foregroundStyle(.white)
+                                .frame(width: 72, height: 72)
+                                .background(privateOnly ? Color.white.opacity(0.24) : palettes[style][2], in: Circle())
+                                .shadow(radius: 8)
+                        }.help(privateOnly ? "Lưu riêng tư trên Mac" : "Gửi lên Locket")
+                        Spacer()
+                        Button { showCaptionStudio = true } label: {
+                            Text("Aa+").font(.headline.bold()).frame(width: 52, height: 52).background(.white.opacity(0.12), in: Circle())
+                        }.help("Chú thích động, Nhạc Spotify, Tag bạn bè")
+                    }.padding(.horizontal, 26)
+
+                    // Horizontal Recipient Selector Bar (matches 02:01–02:03)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 14) {
+                            recipientTile(label: "Riêng tư", active: privateOnly) {
+                                Image(systemName: "lock.fill").font(.title3)
+                            } action: {
+                                privateOnly = true
+                                selectedRecipients.removeAll()
+                            }
+                            if account.signed {
+                                recipientTile(label: "Tất cả", active: !privateOnly && selectedRecipients.isEmpty) {
+                                    Image(systemName: "person.2.fill").font(.title3)
+                                } action: {
+                                    privateOnly = false
+                                    selectedRecipients.removeAll()
+                                }
+                                ForEach(account.contacts, id: \.self) { uid in
+                                    let isSel = !privateOnly && selectedRecipients.contains(uid)
+                                    let name = account.names[uid] ?? "Bạn"
+                                    recipientTile(label: name, active: isSel) {
+                                        if let av = account.avatars[uid] {
+                                            HistoryTile(photo: av).clipShape(Circle())
+                                        } else {
+                                            Text(String(name.prefix(1))).font(.headline)
+                                        }
+                                    } action: {
+                                        privateOnly = false
+                                        if selectedRecipients.contains(uid) { selectedRecipients.remove(uid) }
+                                        else { selectedRecipients.insert(uid) }
+                                    }
+                                }
+                            }
+                        }.padding(.horizontal, 6)
+                    }.frame(height: 76)
+                }
             }
-            else {Button {if account.signed {tab=3} else {show(photos)}} label:{Label("Lịch sử  ·  \(account.signed ? account.photos.count : photos.count)",systemImage:"photo.stack.fill")}}
         }
+    }
+    private func recipientTile<Icon: View>(label: String, active: Bool, @ViewBuilder icon: () -> Icon, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 5) {
+                ZStack {
+                    Circle().fill(active ? Color.white.opacity(0.24) : Color.white.opacity(0.1))
+                    icon()
+                }
+                .frame(width: 46, height: 46)
+                .overlay(Circle().stroke(active ? Color.yellow : .clear, lineWidth: 2.5))
+                Text(label).font(.caption).lineLimit(1).frame(width: 58)
+                    .foregroundStyle(active ? Color.yellow : Color.white.opacity(0.75))
+            }
+        }.buttonStyle(.plain)
     }
     func show(_ items:[Moment],play:Bool=false) {
         if items.isEmpty {tab=0;return}

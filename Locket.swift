@@ -419,7 +419,7 @@ struct RemotePhoto:Identifiable {
 }
 
 extension Account {
-    func publish(_ image:CGImage,caption:String,owner:String,clip:Data?=nil) async throws {
+    func publish(_ image:CGImage,caption:String,owner:String,clip:Data?=nil,recipients:[String]=[],textColor:String="#FFFFFFE6",bgColors:[String]=[]) async throws {
         guard receipt==nil else {throw Issue("Hãy kiểm tra bài trước khi gửi lại.")}
         guard signed,uid==owner,!uid.isEmpty,!posting else {throw Issue("Hãy đăng nhập lại và kiểm tra tài khoản.")}
         guard Date()<expiry else {throw Issue("Phiên đã hết hạn. Hãy đăng nhập lại.")}
@@ -435,7 +435,7 @@ extension Account {
         }
         let url=try await Publish.upload(bytes,uid:uid,token:token)
         guard g==generation else {throw Issue("Phiên đã thay đổi. Ảnh chưa được đăng.")}
-        let payload=Publish.payload(url:url,bytes:bytes,caption:caption.trimmingCharacters(in:.whitespacesAndNewlines),videoURL:videoURL)
+        let payload=Publish.payload(url:url,bytes:bytes,caption:caption.trimmingCharacters(in:.whitespacesAndNewlines),videoURL:videoURL,recipients:recipients,textColor:textColor,bgColors:bgColors)
         receipt=PostReceipt(owner:owner,filename:PostReceipt.filename(URL(string:url)!),videoName:videoURL.flatMap{URL(string:$0)}.map(PostReceipt.filename))
         var response:Object=[:]
         var problem=""
@@ -553,5 +553,9 @@ extension Account {
         guard ![reply,root,data].contains(where:{$0["error"] != nil || $0["success"] as? Bool == false || ($0["status"] as? Int ?? 0)>=400}),
               (conversation != nil && (threadID==nil || conversation==threadID)) || (conversation==nil && !(data["msg_id"] as? String ?? "").isEmpty)
         else {throw Issue("Chưa xác nhận được tin nhắn.")}
+    }
+    func apiCall(_ endpoint: String, body: Object = [:]) async -> Object? {
+        guard signed, !token.isEmpty else { return nil }
+        return try? await Network.json("https://api.locketcamera.com/" + endpoint, ["data": body], token: token)
     }
 }

@@ -26,6 +26,8 @@ struct Gallery: View {
     @Binding var tab: Int
     @Binding var openLatest:Bool
     @State private var customizing=false
+    @State private var showStreak=false
+    @State private var showRollcall=false
     @State private var forward=true
     func beginFeed(){
         guard openLatest,let first=items.first else{return}
@@ -63,15 +65,33 @@ struct Gallery: View {
     }
     var top: some View {
         ZStack {
-            HStack {
+            HStack(spacing: 8) {
                 Button {
                     if newPhoto,let first=items.first {picture=nil;forward=false;withAnimation(.smooth){selected=first};newPhoto=false}
                     else {Task{await account.pollRecent();await account.update()}}
                 } label:{
-                    Image(systemName:newPhoto ? "arrow.up.circle.fill":"megaphone.fill").foregroundStyle(newPhoto ? Color.yellow:Color.white).frame(width:42,height:42).background(.thinMaterial,in:Circle())
+                    Image(systemName:newPhoto ? "arrow.up.circle.fill":"megaphone.fill").foregroundStyle(newPhoto ? Color.yellow:Color.white).frame(width:40,height:40).background(.thinMaterial,in:Circle())
                 }.help(newPhoto ? "Xem ảnh mới":"Làm mới bảng tin")
+                let streak = StreakInfo.compute(from: account.photos, author: account.me)
+                Button { showStreak = true } label: {
+                    HStack(spacing: 3) {
+                        Text("🔥").font(.subheadline)
+                        Text("\(streak.current)").font(.subheadline.bold()).monospacedDigit()
+                    }
+                    .foregroundStyle(streak.postedToday ? Color.yellow : (streak.atRisk ? Color.orange : Color.white.opacity(0.85)))
+                    .padding(.horizontal, 10).frame(height: 36)
+                    .background(.thinMaterial, in: Capsule())
+                    .overlay(Capsule().stroke(streak.atRisk ? Color.orange.opacity(0.7) : Color.clear, lineWidth: 1.5))
+                }.help("Chuỗi Streak (\(streak.current) ngày)")
                 Spacer()
+                Button { showRollcall = true } label: {
+                    Image(systemName: "sparkles.rectangle.stack.fill")
+                        .foregroundStyle(.yellow)
+                        .frame(width: 40, height: 40).background(.thinMaterial, in: Circle())
+                }.help("Rollcall · Photo Dump tuần")
                 AccountMenu(avatar:account.avatars[account.me]) {
+                    Button("🔥 Chuỗi Streak"){showStreak=true}
+                    Button("🎞 Rollcall tuần này"){showRollcall=true}
                     Button("Giao diện và biểu tượng"){customizing=true}
                     Button("Ảnh của tôi"){choose(account.me)}
                     Button("Mở thư mục ảnh"){NSWorkspace.shared.open(db.root)}
@@ -159,6 +179,8 @@ struct Gallery: View {
         .background(LinearGradient(colors:[Color(red:0.09,green:0.055,blue:0.05),Color(red:0.24,green:0.14,blue:0.07),Color(white:0.055)],startPoint:.top,endPoint:.bottom).ignoresSafeArea())
         .sheet(item:$reel){MomentReel(photos:$0.photos,account:account)}
         .sheet(isPresented:$customizing){LooksPanel(photos:account.photos)}
+        .sheet(isPresented:$showStreak){StreakSheet(account:account){tab=1}}
+        .sheet(isPresented:$showRollcall){RollcallSheet(account:account){tab=1}}
         .onAppear{beginFeed()}
         .onChange(of:account.photos.first?.id){
             if selected != nil && selected?.id != items.first?.id && items.first?.id == account.photos.first?.id {newPhoto=true}
