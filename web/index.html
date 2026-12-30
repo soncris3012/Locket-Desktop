@@ -1,4 +1,4 @@
-<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sona · Locket trên web</title><link rel="stylesheet" href="style.css?v=123"><script type="module" src="app.js?v=123"></script><script type="module" src="visit.js"></script><link rel="stylesheet" href="/welcome.css"><meta name="description" content="Xem kỷ niệm, trò chuyện và chia sẻ ảnh Locket trên máy tính với Sona. Dùng trên web hoặc tải cho Mac, Windows và Android."></head>
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sona · Locket trên web</title><link rel="stylesheet" href="style.css?v=125"><script type="module" src="app.js?v=125"></script><script type="module" src="visit.js"></script><link rel="stylesheet" href="/welcome.css"><meta name="description" content="Xem kỷ niệm, trò chuyện và chia sẻ ảnh Locket trên máy tính với Sona. Dùng trên web hoặc tải cho Mac, Windows và Android."></head>
 <body><main id="login"><div class="welcome">
 <div class="mast"><div class="brand"><b>♥</b> Sona</div><a href="#install">Tải ứng dụng</a><a href="#auth">Đăng nhập ↗</a></div>
 <div class="showcase"><div class="pitch"><a class="release" href="https://github.com/soncris3012/Locket-Desktop/releases/latest">Sona 1.23 &nbsp; · &nbsp; Android native &nbsp; ↗</a>
@@ -16,18 +16,74 @@
 <label>Mật khẩu<input name="password" type="password" autocomplete="current-password" placeholder="Nhập mật khẩu" required></label>
 <button class="cta">Đăng nhập &nbsp; →</button><output></output>
 </form></div></div></main><section id="shell" hidden><header><div class="brand"><b>♥</b> Sona</div><nav><button data-tab="calendar" aria-label="Kỷ niệm" title="Kỷ niệm"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v15H5z M5 10h14 M9 3v4 M15 3v4 M9 14h1 M14 14h1 M9 17h1"/></svg></button><button data-tab="camera" aria-label="Chụp ảnh" title="Chụp ảnh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8v10h-6v-7H9v7H3z"/></svg></button><button data-tab="chat" aria-label="Tin nhắn" title="Tin nhắn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14q3 0 3 4v7q0 3-4 3h-6l-6 4v-4q-4 0-4-4V8q0-4 3-4z"/></svg></button><button data-tab="photos" aria-label="Locket" title="Locket"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21C-7 9 5-2 12 6C19-2 31 9 12 21Z"/></svg></button></nav><button id="prefs">Cài đặt</button><button id="exit">Đăng xuất</button></header>
-<main class="content"><div class="bar"><h2 id="heading"></h2><button id="refresh">↻ Làm mới</button></div><div id="filterBar" hidden><button id="news" aria-label="Làm mới bảng tin" title="Làm mới bảng tin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 10v5h5l9 4V5l-9 5H3 M6 15l2 5h3l-2-5 M20 9l1-1 M20 12h2 M20 15l1 1"/></svg></button><button id="authorFilter" aria-expanded="false" aria-controls="chooser">Mọi người</button>
-<button id="accountMenu" aria-label="Tài khoản và cài đặt">●</button><div id="chooser" hidden><input id="personSearch" type="search" placeholder="Tìm bạn bè…" aria-label="Tìm người đăng"><div id="options"></div><output id="contactsStatus"></output></div></div>
+<main class="content"><div class="bar"><h2 id="heading"></h2><button id="refresh">↻ Làm mới</button></div><div id="filterBar" hidden><div class="filterLeft"><button id="news" aria-label="Làm mới bảng tin" title="Làm mới bảng tin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 10v5h5l9 4V5l-9 5H3 M6 15l2 5h3l-2-5 M20 9l1-1 M20 12h2 M20 15l1 1"/></svg></button><button id="streakBtn" type="button" title="Chuỗi Streak">🔥 <b>0</b></button></div><button id="authorFilter" aria-expanded="false" aria-controls="chooser">Mọi người</button>
+<div class="filterRight"><button id="rollcallBtn" type="button" aria-label="Rollcall tuần này" title="Rollcall · Photo Dump tuần">🎞</button><button id="accountMenu" aria-label="Tài khoản và cài đặt">●</button></div><div id="chooser" hidden><input id="personSearch" type="search" placeholder="Tìm bạn bè…" aria-label="Tìm người đăng"><div id="options"></div><output id="contactsStatus"></output></div></div>
 <p id="status" role="status"></p><div id="people" hidden><button id="chats">Chat Locket</button><button id="friends">Bạn bè</button></div>
 <section id="month" hidden><div class="bar"><button id="prev" aria-label="Tháng trước">‹</button><strong id="period"></strong><button id="next" aria-label="Tháng sau">›</button></div><div id="days"></div></section>
 <section id="studio" hidden>
-<div class="frame"><span>♥</span><video muted playsinline hidden></video><canvas hidden></canvas><video id="clipPreview" controls playsinline hidden></video></div>
-<div class="actions"><button id="pick">Chọn ảnh hoặc video</button><input type="file" id="file" accept="image/*,video/mp4,.mp4" hidden>
-<button id="start" aria-label="Bật camera">Bật camera</button><button id="snap" hidden aria-label="Chụp ảnh"></button><button id="flip" hidden>Đổi camera</button><button id="reset" hidden>Chụp lại</button></div>
-<div id="draft" hidden><input id="caption" maxlength="120" placeholder="Thêm chú thích…" aria-label="Chú thích">
-<button id="send">Đăng cho tất cả bạn bè</button></div>
+<div id="sendBar" hidden><strong>Gửi đến...</strong><button id="saveLocal" type="button" aria-label="Lưu ảnh về máy" title="Lưu ảnh về máy">⬇</button></div>
+<div class="frame">
+ <span>♥</span>
+ <video muted playsinline hidden></video>
+ <canvas hidden></canvas>
+ <video id="clipPreview" controls playsinline hidden></video>
+ <div id="studioFlash" hidden></div>
+ <div id="studioCount" hidden></div>
+ <div id="recBadge" hidden><i></i><span>0.0s / 10s</span></div>
+ <div id="modeBadge" hidden><span id="modeBadgeText"></span><button id="cancelMode" type="button" aria-label="Tắt chế độ">×</button></div>
+ <div id="camOverlay">
+  <div class="camTop">
+   <div class="camLeftCol">
+    <button id="flashBtn" type="button" aria-label="Đèn flash" title="Đèn flash">⚡</button>
+    <button id="micBtn" type="button" aria-label="Micro ghi âm" title="Quay video có tiếng" aria-pressed="true">🎙</button>
+   </div>
+   <button id="timerBtn" type="button" aria-label="Hẹn giờ 3 giây" title="Hẹn giờ 3 giây" aria-pressed="false">⏱</button>
+  </div>
+  <div class="camBottom">
+   <div id="camQuickBar">
+    <button id="filterToggle" type="button" aria-label="Chế độ máy ảnh" title="Digicam, Noir, Fisheye…">📷</button>
+    <button id="zoomBtn" type="button" aria-label="Thu phóng" title="Thu phóng 1× / 2×">⤢</button>
+    <button id="effectsBtn" type="button" aria-label="Photobooth & Bộ lọc AI" title="Photobooth, Chụp Kép & Bộ lọc màu">✨</button>
+   </div>
+   <div id="filterTray" hidden>
+    <small id="filterName">Gốc</small>
+    <div class="filterRow">
+     <button id="closeFilters" type="button" aria-label="Đóng bộ lọc">×</button>
+     <div id="filterRail"></div>
+     <button id="moreEffects" type="button" aria-label="Thêm bộ lọc & Photobooth">✨</button>
+    </div>
+   </div>
+  </div>
+ </div>
+ <div id="captionPill" hidden><span id="captionPrefix"></span><input id="caption" maxlength="120" placeholder="Thêm một tin nhắn" aria-label="Chú thích"></div>
+</div>
+<div id="captureSwitch">
+ <button id="photoModeBtn" type="button" class="active">Ảnh</button>
+ <button id="videoModeBtn" type="button">🎥 Video có tiếng</button>
+</div>
+<div class="actions" id="liveActions">
+ <button id="pick" type="button" aria-label="Chọn ảnh hoặc video" title="Đăng ảnh từ thư viện">🖼</button>
+ <input type="file" id="file" accept="image/*,video/mp4,.mp4" hidden>
+ <button id="start" type="button" aria-label="Bật camera">Bật camera</button>
+ <button id="snap" type="button" hidden aria-label="Chụp ảnh hoặc quay video"></button>
+ <button id="flip" type="button" aria-label="Đổi camera" title="Đổi camera">↻</button>
+</div>
+<button id="historyPill" type="button"><b id="historyBadge">0</b> Lịch sử ⌄</button>
+<div id="draft" hidden>
+ <div id="styleDots" aria-label="Đổi kiểu chú thích"></div>
+ <div class="postActions">
+  <button id="reset" type="button" aria-label="Chụp lại" title="Hủy và chụp lại">✕</button>
+  <button id="send" type="button" aria-label="Gửi lên Locket" title="Gửi lên Locket">➤</button>
+  <button id="captionStudioBtn" type="button" aria-label="Chú thích động" title="Chú thích động, Nhạc Spotify, Tag bạn bè">Aa+</button>
+ </div>
+ <div id="recipientBar" aria-label="Chọn người nhận"></div>
+</div>
 <p id="feedback" role="status"></p><button id="check" hidden>Kiểm tra lại</button><button id="done" hidden>Bỏ bản xem trước</button>
-</section><article id="focusPost" hidden></article><div id="view"></div>
+</section>
+<dialog id="effectsDialog" class="studioSheet"><button class="close" aria-label="Đóng">×</button><h2>Hiệu ứng & Photobooth</h2><div id="effectsBody"></div></dialog>
+<dialog id="captionDialog" class="studioSheet"><button class="close" aria-label="Đóng">×</button><h2>Chú thích</h2><div id="captionBody"></div></dialog>
+<dialog id="streakDialog" class="studioSheet"><button class="close" aria-label="Đóng">×</button><h2>🔥 Chuỗi Streak</h2><div id="streakBody"></div></dialog>
+<dialog id="rollcallDialog" class="studioSheet"><button class="close" aria-label="Đóng">×</button><h2>🎞 Rollcall</h2><div id="rollcallBody"></div></dialog><article id="focusPost" hidden></article><div id="view"></div>
 <form id="compose" hidden><output id="delivery" role="status"></output><div>
 <input id="message" placeholder="Tin nhắn…" aria-label="Tin nhắn" autocomplete="off" required>
 <button type="button">🔥</button><button type="button">💛</button><button type="button">😍</button>
