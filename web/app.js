@@ -38,6 +38,7 @@ async function page(path,order,cursor,db='(default)',size=80){
  return {items:(data.documents||[]).map(decode),next:data.nextPageToken}
 }
 const label=id=>names.get(id)||'Bạn · '+String(id||'').slice(-5)
+let myHandle
 const lookup=new Map(),avatars=new Map()
 function face(id){
  const icon=el('b',label(id)[0],'face')
@@ -49,6 +50,7 @@ function profile(id){
  if(!id||(names.has(id)&&id!==session?.localId)||!session)return Promise.resolve(label(id))
  if(!lookup.has(id))lookup.set(id,request('https://api.locketcamera.com/fetchUserV2',session.idToken,{data:{user_uid:id}}).then(r=>{
   const raw=r.result?.data||r.result||r.data||r,p=raw.user||raw.profile||raw
+  if(id===session?.localId)myHandle=p.username
   const n=[p.first_name||p.firstName,p.last_name||p.lastName].filter(Boolean).join(' ')||p.display_name||p.displayName||p.username
   const pic=media(p.profile_picture_url||p.profilePictureUrl||p.photo_url||p.profile_pic_url)
   if(pic)avatars.set(id,pic)
@@ -855,6 +857,7 @@ function addViewers(area,m){
 let authorId='',contactsLoaded=false,fetchingFriends=false
 const friendID=d=>d.user?.uid||d.user||d.id
 const contacts=new Set()
+let friendRevision=0
 const filterButton=$('authorFilter'),chooser=$('chooser'),search=$('personSearch')
 function closeChooser(){
  chooser.hidden=true
@@ -888,6 +891,7 @@ function drawPeople(){
 }
 async function getPeople(){
  if(fetchingFriends||contactsLoaded)return
+ const revision=friendRevision
  fetchingFriends=true
  const out=$('contactsStatus')
  out.textContent='Đang tải bạn bè…'
@@ -897,7 +901,7 @@ async function getPeople(){
   do{
    visited.add(cursor)
    const batch=await page('users/'+esc(session.localId)+'/friends',null,cursor)
-   if(!session)return
+   if(!session||revision!==friendRevision)return
    for(const d of batch.items){
     const id=friendID(d)
     if(typeof id==='string'&&id&&id!==session.localId)contacts.add(id)
@@ -914,6 +918,7 @@ async function getPeople(){
     if(!chooser.hidden)drawPeople()
    }
   }))
+  if(revision!==friendRevision)return
   contactsLoaded=[...contacts].every(id=>names.has(id))
   out.textContent=contactsLoaded?'':'Một số hồ sơ chưa có tên. Mở lại để thử lại.'
  }catch(e){out.textContent=explain(e)}
@@ -1358,3 +1363,16 @@ saveLooks.onclick=()=>{
  restoreLooks();looks.close();$('settings').close()
 }
 restoreLooks()
+
+import {mountFriends} from './friends.js'
+mountFriends({
+ current:()=>session?.localId,
+ read:(path,cursor)=>page(path,null,cursor),
+ send:(endpoint,data)=>request('https://api.locketcamera.com/'+endpoint,session.idToken,{data}),
+ me:async()=>{await profile(session.localId);return myHandle},
+ profile,face,
+ invalidate(){
+  friendRevision++;contacts.clear();contactsLoaded=false
+  if(tab==='friends')openTab('friends')
+ }
+})
