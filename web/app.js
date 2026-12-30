@@ -60,13 +60,70 @@ function profile(id){
  }).catch(()=>{lookup.delete(id);return label(id)}))
  return lookup.get(id)
 }
+// Keep the avatar action separate from opening a thread or selecting an author.
+const portrait=el('dialog',null,'portrait')
+portrait.setAttribute('aria-labelledby','portraitName')
+portrait.innerHTML=`<div class="portraitBar"><strong id="portraitName"></strong>
+ <button type="button" class="zoom" aria-pressed="false">2×</button>
+ <button type="button" class="dismiss" aria-label="Đóng" autofocus>×</button></div>
+ <div class="portraitStage"></div><p role="status"></p>`
+document.body.append(portrait)
+const portraitStage=portrait.querySelector('.portraitStage'),zoom=portrait.querySelector('.zoom')
+function togglePortrait(){
+ const large=portraitStage.classList.toggle('large')
+ zoom.setAttribute('aria-pressed',String(large))
+ zoom.textContent=large?'1×':'2×'
+ zoom.setAttribute('aria-label',large?'Thu nhỏ':'Phóng to gấp đôi')
+ portraitStage.scrollTo((portraitStage.scrollWidth-portraitStage.clientWidth)/2,(portraitStage.scrollHeight-portraitStage.clientHeight)/2)
+}
+zoom.onclick=togglePortrait
+portrait.querySelector('.dismiss').onclick=()=>portrait.close()
+portrait.onclick=e=>{if(e.target===portrait||e.target===portraitStage)portrait.close()}
+portrait.onclose=()=>{if(!portrait.open)portraitStage.replaceChildren()}
+function viewAvatar(id){
+ const src=avatars.get(id)
+ if(!src||portrait.open)return
+ const img=el('img'),notice=portrait.querySelector('p')
+ $('portraitName').textContent=label(id)
+ img.alt='Ảnh đại diện của '+label(id)
+ portraitStage.classList.remove('large')
+ zoom.hidden=true;zoom.textContent='2×'
+ zoom.setAttribute('aria-label','Phóng to gấp đôi')
+ zoom.setAttribute('aria-pressed','false')
+ portraitStage.hidden=true;portraitStage.replaceChildren(img)
+ notice.hidden=false;notice.textContent='Đang tải ảnh…'
+ img.onload=()=>{
+  if(!portraitStage.contains(img))return
+  notice.hidden=true;portraitStage.hidden=false;zoom.hidden=false
+ }
+ img.onerror=()=>{
+  if(portraitStage.contains(img))notice.textContent='Không tải được ảnh đại diện. Hãy đóng và thử lại.'
+ }
+ img.onclick=togglePortrait
+ portrait.showModal()
+ img.src=src
+}
+function chatAvatar(id){
+ const icon=face(id)
+ if(!avatars.has(id))return icon
+ const b=el('button',null,'chatAvatar')
+ b.type='button';b.title='Xem ảnh đại diện của '+label(id)
+ b.setAttribute('aria-label',b.title);b.setAttribute('aria-haspopup','dialog')
+ b.append(icon);b.onclick=()=>viewAvatar(id)
+ return b
+}
 let queue=Promise.resolve()
 function row(ids,preview,date,action){
- const button=el(action?'button':'div',null,'row'),avatar=el('b','♥'),info=el('div'),title=el('strong',ids.map(label).join(', ')||'Hội thoại Locket')
- info.append(title,el('p',preview));button.append(avatar,info,el('time',stamp(date)))
- if(action)button.onclick=action
- view.append(button)
- queue=queue.then(async()=>{if(!button.isConnected)return;const titleText=(await Promise.all(ids.map(profile))).join(', ');if(titleText){title.textContent=titleText;avatar.replaceWith(face(ids[0]))}})
+ const container=el('div',null,'row'),button=el('button',null,'rowAction')
+ const avatar=el('b','♥'),info=el('div'),title=el('strong',ids.map(label).join(', ')||'Hội thoại Locket')
+ info.append(title,el('p',preview));button.append(info,el('time',stamp(date)))
+ button.type='button';button.onclick=action
+ container.append(avatar,button);view.append(container)
+ queue=queue.then(async()=>{
+  if(!container.isConnected)return
+  const titleText=(await Promise.all(ids.map(profile))).join(', ')
+  if(titleText&&container.isConnected){title.textContent=titleText;avatar.replaceWith(chatAvatar(ids[0]))}
+ })
 }
 async function playMoment(player){
  try{
@@ -143,7 +200,13 @@ function render(d){
   if(d.body||!src)stack.append(el('div',d.body||'Tin nhắn đa phương tiện','bubble'))
   const icons=(d.reactions||[]).map(x=>x.emoji).filter(Boolean).join('')
   if(icons)stack.append(el('span',icons,'react'))
-  if(!mine)wrap.append(face(d.sender))
+  if(!mine){
+   const icon=chatAvatar(d.sender)
+   wrap.append(icon)
+   if(d.sender&&!avatars.has(d.sender))profile(d.sender).then(()=>{
+    if(icon.isConnected&&avatars.has(d.sender))icon.replaceWith(chatAvatar(d.sender))
+   })
+  }
   wrap.append(stack);wrap.title=stamp(d.created_at)
   wrap.dataset.time=d.created_at||0
   if(d.created_at)stack.append(el("time",stamp(d.created_at)))
@@ -756,10 +819,10 @@ function setupThread(){
  $('refresh').textContent='‹'
  $('refresh').setAttribute('aria-label','Quay lại')
  const header=()=>{
-  if(thread===current)$('heading').replaceChildren(face(current.ids[0]),el('span',current.ids.map(label).join(', ')||'Trò chuyện'))
+  if(thread===current)$('heading').replaceChildren(chatAvatar(current.ids[0]),el('span',current.ids.map(label).join(', ')||'Trò chuyện'))
  }
  header()
- if(current.ids.length===1)profile(current.ids[0]).then(header)
+ if(current.ids.length&&!avatars.has(current.ids[0]))profile(current.ids[0]).then(header)
  input.value=drafts.get(current.id)||''
  delivery.textContent=notes.get(current.id)||''
  updateSend()

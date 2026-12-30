@@ -308,3 +308,21 @@ body:has(#privacy:not([hidden])) #login{padding-bottom:260px}
 #friendPanel #candidate span:not(:empty){width:100%;font-size:15px;line-height:1.5}
 #friendPanel #phoneInvite{margin-top:16px;padding:12px 15px;border-radius:16px;background:#ffffff0d}
 #friendPanel #phoneInvite summary{font-size:15px}
+
+/* Chat profile photos */
+#shell .row .rowAction{flex:1;display:flex;align-items:center;gap:12px;min-width:0;min-height:54px;border:0;border-radius:12px;background:none;padding:0;text-align:left}
+#shell .row .rowAction strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#shell .chatAvatar{flex:none;display:grid;padding:0;border:0;background:none;cursor:zoom-in}
+#shell .chatAvatar:hover,#shell .chatAvatar:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+body:has(.portrait[open]){overflow:hidden}
+dialog.portrait{width:min(92vw,72dvh,660px);max-height:94dvh;padding:12px;border-radius:26px;background:#211e25;color:#fff;box-shadow:0 24px 80px #0007}
+.portrait::backdrop{background:#09070cd9;backdrop-filter:blur(12px)}
+.portraitBar{display:flex;align-items:center;gap:8px;padding:0 0 12px 8px}
+.portraitBar strong{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.portraitBar button{padding:0;width:42px;height:42px;border-radius:50%;background:#fff1;line-height:1}
+.portraitBar button:hover,.portraitBar button[aria-pressed=true]{background:#fff3;color:white}
+.portraitBar .dismiss{font:26px/1 system-ui}
+.portraitStage{aspect-ratio:1;overflow:auto;border-radius:16px;overscroll-behavior:contain;scrollbar-width:thin;background:#100f12}
+.portraitStage img{display:block;width:100%;height:100%;max-height:none;max-width:none;object-fit:contain;cursor:zoom-in;border-radius:0}
+.portraitStage.large img{width:200%;height:200%;cursor:zoom-out}
+.portrait p{padding:22px;text-align:center}
