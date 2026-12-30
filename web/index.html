@@ -1,20 +1,45 @@
-<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sona · Locket trên web</title><link rel="stylesheet" href="style.css?v=125"><script type="module" src="app.js?v=125booth"></script><script type="module" src="visit.js"></script><link rel="stylesheet" href="/welcome.css"><meta name="description" content="Xem kỷ niệm, trò chuyện và chia sẻ ảnh Locket trên máy tính với Sona. Dùng trên web hoặc tải cho Mac, Windows và Android."></head>
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sona · Ghép bốn ảnh và dùng Locket trên web</title><link rel="stylesheet" href="style.css?v=125"><script type="module" src="app.js?v=126studio"></script><script type="module" src="visit.js"></script><link rel="stylesheet" href="/welcome.css?v=126studio"><meta name="description" content="Xem kỷ niệm, trò chuyện và chia sẻ ảnh Locket trên máy tính với Sona. Dùng trên web hoặc tải cho Mac, Windows và Android."></head>
 <body><main id="login"><div class="welcome">
 <div class="mast"><div class="brand"><b>♥</b> Sona</div><a href="#install">Tải ứng dụng</a><a href="#auth">Đăng nhập ↗</a></div>
-<div class="showcase"><div class="pitch"><a class="release" href="https://github.com/soncris3012/Locket-Desktop/releases/latest">Sona 1.23 &nbsp; · &nbsp; Android native &nbsp; ↗</a>
-<h1>Locket trên<br><em>nhiều thiết bị.</em></h1>
-<p>Xem ảnh bạn bè, trả lời tin nhắn và chia sẻ khoảnh khắc trên Mac, Windows, Android và web với cùng tài khoản Locket.</p>
-<div id="install"><div class="platforms">
+<div class="showcase"><div class="pitch">
+<span class="release">Sona Studio · Không cần tài khoản</span>
+<h1>Bốn khoảnh khắc.<br><em>Một tấm hình.</em></h1>
+<p>Chọn 4 ảnh, đổi màu khung và viết một lời nhắn. Tải ảnh vuông về để gửi bạn bè hoặc đăng lên Locket.</p>
+<label class="pick" for="studioFiles">Chọn tối đa 4 ảnh &nbsp; ↗<input id="studioFiles" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>
+<p class="localNote">Ảnh ghép được xử lý ngay trong trình duyệt. Sona không tự tải ảnh lên máy chủ.</p>
+<div class="editTools">
+<label for="printNote">Lời nhắn trên ảnh</label>
+<input id="printNote" type="text" maxlength="50" autocomplete="off" placeholder="Một ngày bên nhau">
+<div id="papers" role="group" aria-label="Màu khung">
+<button aria-pressed="true" data-paper="cream">Kem</button>
+<button aria-pressed="false" data-paper="ink">Đen</button>
+<button aria-pressed="false" data-paper="pink">Hồng</button>
+</div>
+</div></div>
+<div class="printArea">
+<canvas id="printPreview" width="1600" height="1600" aria-label="Bản xem trước ảnh ghép bốn ô"></canvas>
+<output id="printStatus" aria-live="polite">Ảnh mẫu · Thử đổi màu khung hoặc viết lời nhắn</output>
+<div id="printSlots" hidden><span>Thay ảnh</span>
+<button>1</button><button>2</button><button>3</button><button>4</button></div>
+<div class="printActions"><button class="cta" id="savePrint" disabled>Tải ảnh 1600 × 1600</button><button id="resetPrint" disabled>Xóa ảnh</button></div>
+</div></div>
+<section class="benefits" aria-label="Sona cùng Locket">
+<div><h2>Chụp lại từng ô</h2><p>Vào Photobooth trên web để tạo dáng trước webcam. Xem lại từng tấm và chỉ chụp lại ô bạn muốn.</p></div>
+<div><h2>Tìm ảnh của một người</h2><p>Chọn tên bạn trong bảng tin hoặc mở lịch để tìm lại kỷ niệm theo ngày trên màn hình lớn.</p></div>
+<div><h2>Ai đã xem ảnh?</h2><p>Mở Hoạt động trên ảnh của bạn. Số lượt và thời gian chỉ hiện khi Locket cung cấp dữ liệu.</p></div>
+</section>
+<div class="pitch" id="install"><h2>Tải Sona về máy</h2><div class="platforms">
 <a href="https://github.com/soncris3012/Locket-Desktop/releases/latest/download/Sona.exe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 4l9-1v8H1zm11-1.3L23 1v10H12zM1 13h9v8l-9-1zm11 0h11v10l-11-1.6z"/></svg><span>Tải cho Windows<small>10/11 x64 · EXE</small></span></a>
 <a href="https://github.com/soncris3012/Locket-Desktop/releases/latest/download/Sona.dmg"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 2h16q2 0 2 2v12q0 2-2 2H4q-2 0-2-2V4q0-2 2-2m0 2v10h16V4zm6 15h4l1 2h3v1H6v-1h3z" fill-rule="evenodd"/></svg><span>Tải cho Mac<small>26 · Apple Silicon · DMG</small></span></a>
 <a class="apk" href="https://github.com/soncris3012/Locket-Desktop/releases/latest/download/Sona.apk"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M1 18a11 11 0 0 1 5-9L3 4l1.3-.7 3 5a11 11 0 0 1 9.4 0l3-5L21 4l-3 5a11 11 0 0 1 5 9ZM7 12a1.2 1.2 0 1 0 .1 0Zm10 0a1.2 1.2 0 1 0 .1 0Z"/></svg><span>Tải cho Android<small>Android 8+ · APK native</small></span></a></div>
-<a class="try" href="#auth">Mở Sona trên web &nbsp; →</a></div></div>
-<div class="sample" aria-label="Minh họa khoảnh khắc trên Sona"><div class="picture"><img src="memory.svg" alt="Hai chú mèo ngắm hoàng hôn trên hồ"><span>Chiều nay đẹp quá 🌤️</span></div><div class="love">💛</div><div class="reply">😍 &nbsp; + &nbsp; ♥</div></div></div>
-<div class="signin"><div><h2>Dùng Sona trên web</h2><p>Đăng nhập bằng tài khoản Locket hiện có. Bạn có thể xem lại ảnh theo từng người hoặc theo ngày ngay trong trình duyệt.</p>
-<p>Sona là ứng dụng độc lập. Bản Android chạy trực tiếp trên máy. Bản Windows mở Sona Web trong trình duyệt. <a href="https://github.com/soncris3012/Locket-Desktop">Xem mã nguồn ↗</a></p></div>
+</div>
+<div class="signin"><div><h2>Kết nối khi bạn muốn dùng Locket</h2>
+<p>Sona là ứng dụng độc lập. Bạn nhập email và mật khẩu trên trang Sona. Trình duyệt gửi chúng đến Firebase Authentication để đăng nhập.</p>
+<p>Sona dùng phiên đăng nhập để đọc ảnh, bạn bè và tin nhắn của bạn, cũng như đăng bài hoặc gửi tin khi bạn yêu cầu. Chỉ ghép ảnh thì bạn có thể bỏ qua bước này.</p>
+<p>Windows mở Sona Web. <a href="https://github.com/soncris3012/Locket-Desktop/tree/web/web">Xem mã nguồn Web ↗</a></p></div>
 <form id="auth"><h2>Kết nối Locket</h2><label>Email<input type="email" name="email" autocomplete="username" placeholder="ban@example.com" required></label>
 <label>Mật khẩu<input name="password" type="password" autocomplete="current-password" placeholder="Nhập mật khẩu" required></label>
-<button class="cta">Đăng nhập &nbsp; →</button><output></output>
+<label class="remember"><input type="checkbox" id="keepSession" autocomplete="off"> Giữ đăng nhập trên máy này</label><p class="localNote">Nếu chọn, Sona lưu mã duy trì phiên trong trình duyệt. Chỉ dùng trên thiết bị cá nhân.</p><button class="cta">Đăng nhập &nbsp; →</button><output></output>
 </form></div></div></main><section id="shell" hidden><header><div class="brand"><b>♥</b> Sona</div><nav><button data-tab="calendar" aria-label="Kỷ niệm" title="Kỷ niệm"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v15H5z M5 10h14 M9 3v4 M15 3v4 M9 14h1 M14 14h1 M9 17h1"/></svg></button><button data-tab="camera" aria-label="Chụp ảnh" title="Chụp ảnh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8v10h-6v-7H9v7H3z"/></svg></button><button data-tab="chat" aria-label="Tin nhắn" title="Tin nhắn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14q3 0 3 4v7q0 3-4 3h-6l-6 4v-4q-4 0-4-4V8q0-4 3-4z"/></svg></button><button data-tab="photos" aria-label="Locket" title="Locket"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21C-7 9 5-2 12 6C19-2 31 9 12 21Z"/></svg></button></nav><button id="prefs">Cài đặt</button><button id="exit">Đăng xuất</button></header>
 <main class="content"><div class="bar"><h2 id="heading"></h2><button id="refresh">↻ Làm mới</button></div><div id="filterBar" hidden><button id="news" aria-label="Làm mới bảng tin" title="Làm mới bảng tin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 10v5h5l9 4V5l-9 5H3 M6 15l2 5h3l-2-5 M20 9l1-1 M20 12h2 M20 15l1 1"/></svg></button><button id="authorFilter" aria-expanded="false" aria-controls="chooser">Mọi người</button>
 <button id="accountMenu" aria-label="Tài khoản và cài đặt">●</button><div id="chooser" hidden><input id="personSearch" type="search" placeholder="Tìm bạn bè…" aria-label="Tìm người đăng"><div id="options"></div><output id="contactsStatus"></output></div></div>
