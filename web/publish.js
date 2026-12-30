@@ -21,10 +21,11 @@ export async function upload(blob,{localId,idToken}){
  if(md5.length!==32)throw Error('Mã kiểm tra ảnh không hợp lệ.')
  return {thumbnail_url:storage+'/'+path+'?alt=media&token='+encodeURIComponent(key),md5}
 }
-export async function publish(image,text,token){
- const overlays=text?[{overlay_id:'caption:standard',overlay_type:'caption',alt_text:text,data:{type:'standard',text,text_color:'#FFFFFFE6',max_lines:4,background:{material_blur:'regular',colors:[]}}}]:[]
+export async function publish(image,text,token,opts={}){
+ const {recipients=[],textColor='#FFFFFFE6',bgColors=[]}=opts
+ const overlays=text?[{overlay_id:'caption:standard',overlay_type:'caption',alt_text:text,data:{type:'standard',text,text_color:textColor,max_lines:4,background:{material_blur:'regular',colors:bgColors}}}]:[]
  const r=await fetch('https://api.locketcamera.com/postMomentV2',{...options,signal:AbortSignal.timeout(30000),
- headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({data:{...image,analytics:{},recipients:[],overlays}})})
+ headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({data:{...image,analytics:{},recipients,overlays}})})
  if(!r.ok)return false
  const reply=await r.json(),root=reply?.result??reply
  const parts=[reply,root,root?.data].filter(Boolean)
