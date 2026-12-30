@@ -23,9 +23,10 @@ async function sign(form,key){
 auth.onsubmit=async e=>{
  e.preventDefault();const b=auth.querySelector('button'),out=auth.querySelector('output');b.disabled=true;out.textContent='Đang xác thực…'
  try{
+  const remember=$('keepSession').checked
   const user=await sign(auth,locketKey)
   auth.reset()
-  await startSession(user)
+  await startSession(user,remember)
  }catch(err){out.textContent=explain(err)}finally{b.disabled=false}
 }
 const base='https://firestore.googleapis.com/v1/projects/locket-4252a/databases/'
@@ -38,6 +39,7 @@ async function page(path,order,cursor,db='(default)',size=80){
  return {items:(data.documents||[]).map(decode),next:data.nextPageToken}
 }
 const label=id=>names.get(id)||'Bạn · '+String(id||'').slice(-5)
+let myHandle
 const lookup=new Map(),avatars=new Map()
 function face(id){
  const icon=el('b',label(id)[0],'face')
@@ -49,6 +51,7 @@ function profile(id){
  if(!id||(names.has(id)&&id!==session?.localId)||!session)return Promise.resolve(label(id))
  if(!lookup.has(id))lookup.set(id,request('https://api.locketcamera.com/fetchUserV2',session.idToken,{data:{user_uid:id}}).then(r=>{
   const raw=r.result?.data||r.result||r.data||r,p=raw.user||raw.profile||raw
+  if(id===session?.localId)myHandle=p.username
   const n=[p.first_name||p.firstName,p.last_name||p.lastName].filter(Boolean).join(' ')||p.display_name||p.displayName||p.username
   const pic=media(p.profile_picture_url||p.profilePictureUrl||p.photo_url||p.profile_pic_url)
   if(pic)avatars.set(id,pic)
@@ -809,7 +812,8 @@ function addViewers(area,m){
  const sheet=el('dialog',null,'activitySheet'),list=el('section',null,'viewerList')
  const close=el('button','×'),reload=el('button','↻'),bar=el('div',null,'activityBar')
  close.setAttribute('aria-label','Đóng');reload.setAttribute('aria-label','Làm mới')
- bar.append(reload,el('strong','Hoạt động'),close)
+ const heading=el('strong','Hoạt động')
+ bar.append(reload,heading,close)
  sheet.append(bar,list);button.append(stack);area.append(button,sheet)
  close.onclick=()=>sheet.close()
  sheet.onclick=e=>{if(e.target===sheet&&e.clientY<sheet.getBoundingClientRect().top)sheet.close()}
@@ -821,6 +825,7 @@ function addViewers(area,m){
   const id=ownID(m,session?.localId)
   if(!id){list.textContent='Ảnh thiếu mã bài đăng Locket.';return}
   reload.disabled=true
+  heading.textContent='Hoạt động'
   list.textContent='Đang tải hoạt động…'
   let rows,note=''
   try{
@@ -830,12 +835,13 @@ function addViewers(area,m){
   reload.disabled=false
   if(!button.isConnected||!session)return
   list.replaceChildren();stack.replaceChildren()
+  if(!note)heading.textContent=rows.filter(row=>row.viewed).length+' người đã xem'
   if(note||!rows.length)list.append(el('p',note||'Chưa có hoạt động'))
   const tasks=rows.map(({id:uid,last,observed,count,emoji,viewed},i)=>{
    const item=el('div',null,'viewer'),name=el('span',label(uid)),details=el('div',null,'viewDetails')
    const when=last?'Lần cuối · '+stamp(last):observed?'Ghi nhận · '+stamp(observed):''
    details.append(name,el('small',viewed?'Đã xem ✨':'Đã thả cảm xúc'))
-   if(count||when)details.append(el('time',[count?count+' lượt':'',when].filter(Boolean).join(' · ')))
+   if(viewed)details.append(el('time', [count?count+' lượt xem':'Chưa rõ số lượt',when||'Chưa rõ thời gian'].join(' · ')))
    item.append(face(uid),details,el('b',emoji.join(''),'activityEmoji'));list.append(item)
    const thumb=face(uid)
    if(i<5)stack.append(thumb)
@@ -847,7 +853,7 @@ function addViewers(area,m){
   })
   await Promise.all(Array.from({length:3},async()=>{while(tasks.length&&button.isConnected)await tasks.shift()()}))
  }
- button.onclick=()=>{sheet.showModal();if(!started)refresh()}
+ button.onclick=()=>{sheet.showModal();refresh()}
  reload.onclick=refresh
  setTimeout(()=>{if(!started)refresh()},320)
 }
@@ -855,6 +861,7 @@ function addViewers(area,m){
 let authorId='',contactsLoaded=false,fetchingFriends=false
 const friendID=d=>d.user?.uid||d.user||d.id
 const contacts=new Set()
+let friendRevision=0
 const filterButton=$('authorFilter'),chooser=$('chooser'),search=$('personSearch')
 function closeChooser(){
  chooser.hidden=true
@@ -888,6 +895,7 @@ function drawPeople(){
 }
 async function getPeople(){
  if(fetchingFriends||contactsLoaded)return
+ const revision=friendRevision
  fetchingFriends=true
  const out=$('contactsStatus')
  out.textContent='Đang tải bạn bè…'
@@ -897,7 +905,7 @@ async function getPeople(){
   do{
    visited.add(cursor)
    const batch=await page('users/'+esc(session.localId)+'/friends',null,cursor)
-   if(!session)return
+   if(!session||revision!==friendRevision)return
    for(const d of batch.items){
     const id=friendID(d)
     if(typeof id==='string'&&id&&id!==session.localId)contacts.add(id)
@@ -914,6 +922,7 @@ async function getPeople(){
     if(!chooser.hidden)drawPeople()
    }
   }))
+  if(revision!==friendRevision)return
   contactsLoaded=[...contacts].every(id=>names.has(id))
   out.textContent=contactsLoaded?'':'Một số hồ sơ chưa có tên. Mở lại để thử lại.'
  }catch(e){out.textContent=explain(e)}
@@ -929,7 +938,7 @@ filterButton.onclick=()=>{
 }
 search.oninput=drawPeople
 document.addEventListener('click',e=>{if(!$('filterBar').contains(e.target))closeChooser()})
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!chooser.hidden){closeChooser();filterButton.focus()}})
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!chooser.hidden){e.preventDefault();closeChooser();filterButton.focus()}})
 
 let clipsOnly=false,gridY=0,selectedTile=null
 const focusPost=$('focusPost')
@@ -1082,7 +1091,7 @@ $('shutter').onclick=()=>openTab('camera')
 $('inbox').onclick=()=>openTab('chat')
 $('clips').onclick=()=>{clipsOnly=!clipsOnly;$('clips').setAttribute('aria-pressed',String(clipsOnly));openTab('photos')}
 document.addEventListener('keydown',e=>{
- if(document.querySelector('dialog[open]')||!selectedTile||!chooser.hidden||$('settings').open||e.target.closest('input,video'))return
+ if(e.defaultPrevented||e.altKey||e.metaKey||e.ctrlKey||e.shiftKey||document.querySelector('dialog[open]')||!selectedTile||!chooser.hidden||$('settings').open||e.target.closest('input,textarea,select,video,[contenteditable]'))return
  if(e.key==='Escape')leavePost()
  if(['ArrowRight','ArrowDown'].includes(e.key)){e.preventDefault();stepFeed(1)}
  if(['ArrowLeft','ArrowUp'].includes(e.key)){e.preventDefault();stepFeed(-1)}
@@ -1167,14 +1176,14 @@ function acceptSession(user){
  clearTimeout(renewTimer)
  renewTimer=setTimeout(renew,Math.max(1000,expires-Date.now()-180000))
  if(first){
-  $('login').hidden=true;$('shell').hidden=false
+  clearPrint();$('login').hidden=true;$('shell').hidden=false
   names.set(session.localId,'Bạn');openTab('photos')
  }
 }
-async function startSession(user){
+async function startSession(user,remember){
  const ticket={uid:user.localId,refresh:user.refreshToken}
  active=null;volatileTicket=ticket
- if(ticket.refresh){
+ if(remember&&ticket.refresh){
   try{
    const id=crypto.randomUUID()
    await storeTicket(id,ticket)
@@ -1358,3 +1367,135 @@ saveLooks.onclick=()=>{
  restoreLooks();looks.close();$('settings').close()
 }
 restoreLooks()
+
+// Guest studio. Keep only four resized canvases in memory, never the source files.
+function setupPrint(){
+ const canvas=$('printPreview'),ctx=canvas.getContext('2d')
+ const input=$('studioFiles'),note=$('printNote'),status=$('printStatus')
+ const save=$('savePrint'),reset=$('resetPrint'),slots=$('printSlots')
+ const choices=$('papers').querySelectorAll('button')
+ const colors={cream:['#fff3dc','#42283a'],ink:['#201d26','#fff3dc'],pink:['#ffd1df','#58263e']}
+ const frames=Array(4).fill(null)
+ const sample=new Image()
+ let paper='cream',busy=false,target=null,generation=0
+ function paint(){
+  const [bg,fg]=colors[paper]
+  ctx.fillStyle=bg
+  ctx.fillRect(0,0,1600,1600)
+  for(let i=0;i<4;i++){
+   const x=48+i%2*764,y=48+Math.floor(i/2)*696
+   ctx.save()
+   ctx.beginPath();ctx.rect(x,y,740,672);ctx.clip()
+   if(frames[i])ctx.drawImage(frames[i],x,y)
+   else if(!frames.some(Boolean)&&sample.naturalWidth){
+    const zoom=[1,1.6,1.8,1.15][i]
+    ctx.filter=['none','hue-rotate(310deg)','sepia(45%)','hue-rotate(35deg)'][i]
+    ctx.drawImage(sample,x+370-370*zoom,y+336-390*zoom,740*zoom,740*zoom)
+   }else{
+    ctx.fillStyle='#95798c44';ctx.fillRect(x,y,740,672)
+    ctx.fillStyle=fg;ctx.font='bold 80px sans-serif';ctx.textAlign='center'
+    ctx.fillText('0'+(i+1),x+370,y+365)
+   }
+   ctx.restore()
+  }
+  ctx.fillStyle=fg;ctx.textAlign='center';ctx.font='bold 60px sans-serif'
+  ctx.fillText(note.value.trim()||'Một ngày bên nhau',800,1520,1480)
+ }
+ function update(message){
+  const n=frames.filter(Boolean).length
+  input.disabled=busy;reset.disabled=busy||(!n&&!note.value)
+  slots.hidden=!n
+  slots.querySelectorAll('button').forEach((b,i)=>{
+   b.disabled=busy||!frames[i]
+   b.setAttribute('aria-label','Thay ảnh '+(i+1))
+  })
+  save.disabled=busy||n!==4
+  status.textContent=message||(n===4?'Đủ 4 ảnh · Chọn số bên dưới để thay từng ảnh':n?n+'/4 ảnh · Chọn thêm '+(4-n)+' ảnh':'Ảnh mẫu · Thử đổi màu khung hoặc viết lời nhắn')
+  paint()
+ }
+ sample.onload=paint;sample.src='memory.svg'
+ choices.forEach(button=>button.onclick=()=>{
+  paper=button.dataset.paper
+  choices.forEach(b=>b.setAttribute('aria-pressed',String(b===button)))
+  paint()
+ })
+ note.oninput=()=>{reset.disabled=busy||(!frames.some(Boolean)&&!note.value);paint()}
+ slots.querySelectorAll('button').forEach((button,i)=>button.onclick=()=>{
+  target=i;input.multiple=false;input.click()
+ })
+ function clearTarget(){target=null;input.multiple=true}
+ input.oncancel=clearTarget
+ // A fresh selection through the main picker always adds photos.
+ input.onpointerdown=clearTarget
+ input.onkeydown=clearTarget
+ input.onchange=async()=>{
+  const files=Array.from(input.files),index=target
+  input.value='';clearTarget()
+  if(!files.length||busy)return
+  if(index===null&&frames.every(Boolean)&&files.length!==4){
+   update('Để thay một ảnh, chọn số ô bên dưới. Để thay cả bộ, chọn 4 ảnh.');return
+  }
+  const replace=index===null&&files.length===4
+  const pending=replace?Array(4).fill(null):frames.slice()
+  const job=generation
+  busy=true;update('Đang ghép ảnh trên máy…')
+  let skipped=0
+  try{
+   for(const file of files){
+    const i=index??pending.indexOf(null)
+    if(i<0||!['image/jpeg','image/png','image/webp'].includes(file.type)){skipped++;continue}
+    let image
+    try{
+     image=await createImageBitmap(file)
+     if(job!==generation)return
+     const tile=document.createElement('canvas')
+     tile.width=740;tile.height=672
+     const scale=Math.max(740/image.width,672/image.height)
+     const w=image.width*scale,h=image.height*scale
+     tile.getContext('2d').drawImage(image,(740-w)/2,(672-h)/2,w,h)
+     pending[i]=tile
+    }catch{skipped++}finally{image?.close()}
+   }
+   if(job===generation&&(!replace||!skipped||!frames.some(Boolean)))frames.splice(0,4,...pending)
+  }finally{
+   busy=false;update(skipped?'Một số ảnh bị bỏ qua. Chọn tối đa 4 ảnh JPG, PNG hoặc WebP.':'')
+  }
+ }
+ reset.onclick=()=>{generation++;frames.fill(null);note.value='';clearTarget();update()}
+ save.onclick=()=>{
+  if(busy||!frames.every(Boolean))return
+  canvas.toBlob(blob=>{
+   if(!blob){status.textContent='Chưa thể lưu ảnh. Vui lòng thử lại.';return}
+   const a=document.createElement('a')
+   a.href=URL.createObjectURL(blob);a.download='Sona-4-anh.jpg'
+   document.body.append(a);a.click();a.remove()
+   setTimeout(()=>URL.revokeObjectURL(a.href),60000)
+  },'image/jpeg',0.94)
+ }
+ update()
+ return reset.onclick
+}
+const clearPrint=setupPrint()
+
+async function launchMemories(){
+ try{
+  const {openLab}=await import('./memories.js')
+  const photos=session&&tab==='photos'?Array.from(view.querySelectorAll('.tile'),b=>b.momentPreview).filter(Boolean):[]
+  if($('settings').open)$('settings').close()
+  openLab(photos)
+ }catch{alert('Chưa mở được Studio. Hãy tải lại trang.')}
+}
+$('guestMemories').onclick=launchMemories
+$('accountMemories').onclick=launchMemories
+import {mountFriends} from './friends.js'
+mountFriends({
+ current:()=>session?.localId,
+ read:(path,cursor)=>page(path,null,cursor),
+ send:(endpoint,data)=>request('https://api.locketcamera.com/'+endpoint,session.idToken,{data}),
+ me:async()=>{await profile(session.localId);return myHandle},
+ profile,face,
+ invalidate(){
+  friendRevision++;contacts.clear();contactsLoaded=false
+  if(tab==='friends')openTab('friends')
+ }
+})
