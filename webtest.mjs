@@ -121,3 +121,8 @@ for(const invalid of [true,[],{},[1]]){
   assert.equal(row.count,null)
 }
 assert.equal(viewers({views:[{uid:'a',view_count:{value:'7'}}]})[0].count,7)
+
+// Match history confirmation against nested and outer authors, skipping corrupt records
+assert.equal(matches([{user:'other',moment:{...image}}],image,'test'),false)
+assert.equal(matches([null,{user:{uid:'test'},moment:{...combined}}],combined,'test'),true)
+assert.equal(matches([{user:'test',moment:{...combined,user:'other'}}],combined,'test'),false)
