@@ -134,3 +134,11 @@ const sameSecond=viewers({views:[
 ]})
 assert.deepEqual(sameSecond.map(v=>v.last),[123999,123001])
 assert.equal(sameSecond[0].id,'later')
+
+// Use a newer observed view instead of an older last-view marker
+const updatedViews=viewers({views:[
+  {uid:'older',lastViewedAt:200},
+  {uid:'recent',lastViewedAt:100},
+  {uid:'recent',viewedAt:300}
+]})
+assert.deepEqual(updatedViews[0],{id:'recent',last:0,observed:300000,count:null})

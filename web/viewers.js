@@ -30,6 +30,8 @@ export function viewers(reply,momentId){
   result.set(id,row)
  }
  if(list.length&&!result.size)throw Error('Không đọc được danh sách người xem.')
+ // An older server summary cannot describe the last view after a newer observation.
+ for(const row of result.values())if(row.observed>row.last)row.last=0
  return [...result.values()].sort((a,b)=>(b.last||b.observed)-(a.last||a.observed))
 }
 function asTime(raw){
