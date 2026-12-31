@@ -101,3 +101,7 @@ assert.equal(accepted({msg_id:{}},'t'),false)
 assert.equal(accepted({result:{data:{msg_id:'m'}}},'t'),true)
 assert.equal(accepted({msg_id:'m',conversation_uid:'wrong'},'t'),false)
 assert.equal(accepted({result:{success:false,data:{msg_id:'m'}}},'t'),false)
+
+// Preserve zero-valued Firestore integers and handle invalid timestamps
+const values=decode({name:'docs/a',fields:{zero:{integerValue:0},empty:{stringValue:''},off:{booleanValue:false},bad:{timestampValue:'invalid'}}})
+assert.deepEqual(values,{id:'a',zero:0,empty:'',off:false,bad:null})
