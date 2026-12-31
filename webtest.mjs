@@ -142,3 +142,11 @@ const updatedViews=viewers({views:[
   {uid:'recent',viewedAt:300}
 ]})
 assert.deepEqual(updatedViews[0],{id:'recent',last:0,observed:300000,count:null})
+
+// Stop empty or mislabeled covers before starting an upload
+let attempts=0
+globalThis.fetch=async()=>{attempts++;throw Error("unexpected request")}
+await assert.rejects(upload(new Blob([],{type:'image/webp'}),session),/WebP/)
+await assert.rejects(upload(new Blob(['x'],{type:'image/jpeg'}),session),/WebP/)
+await assert.rejects(upload(new Blob([],{type:'video/mp4'}),session),/MP4/)
+assert.equal(attempts,0)
