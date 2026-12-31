@@ -126,3 +126,11 @@ assert.equal(viewers({views:[{uid:'a',view_count:{value:'7'}}]})[0].count,7)
 assert.equal(matches([{user:'other',moment:{...image}}],image,'test'),false)
 assert.equal(matches([null,{user:{uid:'test'},moment:{...combined}}],combined,'test'),true)
 assert.equal(matches([{user:'test',moment:{...combined,user:'other'}}],combined,'test'),false)
+
+// Retain millisecond ordering when viewers share a timestamp second
+const sameSecond=viewers({views:[
+  {uid:'earlier',last_viewed_at:{seconds:123,nanoseconds:1000000}},
+  {uid:'later',last_viewed_at:{_seconds:123,_nanoseconds:999999999}}
+]})
+assert.deepEqual(sameSecond.map(v=>v.last),[123999,123001])
+assert.equal(sameSecond[0].id,'later')
