@@ -113,3 +113,11 @@ const scoped=activity({canonical_uid:'here'},{views:[
 ]})
 assert.deepEqual(scoped.map(r=>[r.id,r.emoji]),[['a',['🔥']]])
 assert.throws(()=>activity({canonical_uid:'here'},{views:[{user_uid:'x',moment_uid:'other'}]}))
+
+// Do not turn malformed viewer timestamps or boolean counts into activity
+for(const invalid of [true,[],{},[1]]){
+  const [row]=viewers({views:[{uid:'a',last_viewed_at:invalid,view_count:invalid}]})
+  assert.equal(row.last,0)
+  assert.equal(row.count,null)
+}
+assert.equal(viewers({views:[{uid:'a',view_count:{value:'7'}}]})[0].count,7)

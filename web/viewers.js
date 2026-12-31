@@ -24,7 +24,8 @@ export function viewers(reply,momentId){
   row.last=Math.max(row.last,asTime(item.last_viewed_at??item.lastViewedAt))
   row.observed=Math.max(row.observed,asTime(item.viewed_at??item.viewedAt))
   const total=item.view_count??item.views_count??item.viewCount
-  const n=Number(total?.value??total)
+  const raw=total?.value??total
+  const n=typeof raw==='number'||typeof raw==='string'&&/^\d+$/.test(raw)?Number(raw):NaN
   if(Number.isSafeInteger(n)&&n>0)row.count=Math.max(row.count||0,n)
   result.set(id,row)
  }
@@ -33,6 +34,7 @@ export function viewers(reply,momentId){
 }
 function asTime(raw){
  const value=raw?._seconds??raw?.seconds??raw
+ if(typeof value!=='string'&&typeof value!=='number')return 0
  const n=Number(value)
  const t=Number.isFinite(n)?(n<1e11?n*1000:n):typeof value==='string'?Date.parse(value):0
  return t>0&&Number.isFinite(new Date(t).getTime())?t:0
