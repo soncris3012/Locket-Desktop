@@ -2,6 +2,7 @@ const imageStorage='https://firebasestorage.googleapis.com/v0/b/locket-img/o'
 const options={method:'POST',credentials:'omit',cache:'no-store',redirect:'error'}
 export async function upload(blob,{localId,idToken}){
  const movie=blob.type==='video/mp4'
+ if(!movie&&(blob.type!=='image/webp'||!blob.size))throw Error('Ảnh WebP trống hoặc sai định dạng.')
  if(movie&&(!blob.size||blob.size>10000000))throw Error('Video MP4 tối đa 10 MB.')
  const mime=movie?'video/mp4':'image/webp'
  const storage=movie?'https://firebasestorage.googleapis.com/v0/b/locket-video/o':imageStorage
