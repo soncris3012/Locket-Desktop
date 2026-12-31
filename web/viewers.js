@@ -6,7 +6,7 @@ export function moment(d){
 export function ownID(m,me){
  return me&&m.user===me&&typeof m.canonical_uid==='string'&&!m.canonical_uid.includes('/')?m.canonical_uid:null
 }
-export function viewers(reply){
+export function viewers(reply,momentId){
  const root=reply?.result??reply,data=root?.data??root
  const list=data?.moment_views??data?.viewers??data?.views
  const count=data?.views_count??data?.count
@@ -19,6 +19,7 @@ export function viewers(reply){
  for(const item of list){
   const id=typeof item==='string'?item:item?.viewer_uid||item?.user_uid||item?.user?.uid||item?.user||item?.uid
   if(typeof id!=='string'||!id)continue
+  if(momentId&&item?.moment_uid&&item.moment_uid!==momentId)continue
   const row=result.get(id)??{id,last:0,observed:0,count:null}
   row.last=Math.max(row.last,asTime(item.last_viewed_at??item.lastViewedAt))
   row.observed=Math.max(row.observed,asTime(item.viewed_at??item.viewedAt))
@@ -39,7 +40,7 @@ function asTime(raw){
 
 export function activity(m,reply){
  const root=reply?.result??reply,data=root?.data??root
- const rows=new Map((reply?viewers(reply):[]).map(v=>[v.id,{...v,viewed:true,emoji:[]}]))
+ const rows=new Map((reply?viewers(reply,m.canonical_uid):[]).map(v=>[v.id,{...v,viewed:true,emoji:[]}]))
  function add(r,fallback){
   if(Array.isArray(r)){for(const v of r)add(v,fallback);return}
   if(!r||r.moment_uid&&r.moment_uid!==m.canonical_uid)return
@@ -60,6 +61,7 @@ export function activity(m,reply){
   }
   const list=src.moment_views??src.views??src.viewers
   if(Array.isArray(list))for(const v of list){
+   if(v?.moment_uid&&v.moment_uid!==m.canonical_uid)continue
    const uid=v?.viewer_uid||v?.user_uid||v?.user?.uid||v?.user||v?.uid
    if(uid)add(v.reaction??v.reactions??v.emoji,uid)
   }

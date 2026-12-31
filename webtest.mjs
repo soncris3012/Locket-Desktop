@@ -105,3 +105,11 @@ assert.equal(accepted({result:{success:false,data:{msg_id:'m'}}},'t'),false)
 // Preserve zero-valued Firestore integers and handle invalid timestamps
 const values=decode({name:'docs/a',fields:{zero:{integerValue:0},empty:{stringValue:''},off:{booleanValue:false},bad:{timestampValue:'invalid'}}})
 assert.deepEqual(values,{id:'a',zero:0,empty:'',off:false,bad:null})
+
+// Keep viewer rows and reactions scoped to the selected moment
+const scoped=activity({canonical_uid:'here'},{views:[
+  {user_uid:'b',moment_uid:'other',reaction:'💛'},
+  {user_uid:'a',moment_uid:'here',reaction:'🔥'}
+]})
+assert.deepEqual(scoped.map(r=>[r.id,r.emoji]),[['a',['🔥']]])
+assert.throws(()=>activity({canonical_uid:'here'},{views:[{user_uid:'x',moment_uid:'other'}]}))
