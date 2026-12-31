@@ -93,3 +93,11 @@ assert.ok(await publish(combined,'Test',session.idToken))
 globalThis.fetch=async()=>new Response('',{status:403})
 await assert.rejects(upload(clip,session),/403/)
 console.log('PASS MP4, cover, history confirmation and 403')
+
+// Reject empty or malformed chat acknowledgements without losing the draft
+assert.equal(accepted({},undefined),false)
+assert.equal(accepted({result:{data:{}}},undefined),false)
+assert.equal(accepted({msg_id:{}},'t'),false)
+assert.equal(accepted({result:{data:{msg_id:'m'}}},'t'),true)
+assert.equal(accepted({msg_id:'m',conversation_uid:'wrong'},'t'),false)
+assert.equal(accepted({result:{success:false,data:{msg_id:'m'}}},'t'),false)
