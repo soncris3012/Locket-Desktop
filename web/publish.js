@@ -33,9 +33,12 @@ export async function publish(image,text,token){
 export function matches(items,image,uid){
  const filename=url=>decodeURIComponent(new URL(url).pathname).split('/').pop()
  return items.some(d=>{
+  if(!d||typeof d!=='object')return false
   const m=d.moment||d
+  const owner=m.user?.uid??m.user??d.user?.uid??d.user
+  if(owner&&owner!==uid)return false
   try{
-   if(image.video_url&&((m.user?.uid??m.user)!==uid||filename(m.video_url||m.videoUrl)!==filename(image.video_url)))return false
-   return (!m.user||(m.user?.uid??m.user)===uid)&&filename(m.thumbnail_url||m.thumbnailUrl)===filename(image.thumbnail_url)}catch{return false}
+   if(image.video_url&&(owner!==uid||filename(m.video_url||m.videoUrl)!==filename(image.video_url)))return false
+   return filename(m.thumbnail_url||m.thumbnailUrl)===filename(image.thumbnail_url)}catch{return false}
  })
 }
