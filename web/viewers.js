@@ -36,7 +36,9 @@ function asTime(raw){
  const value=raw?._seconds??raw?.seconds??raw
  if(typeof value!=='string'&&typeof value!=='number')return 0
  const n=Number(value)
- const t=Number.isFinite(n)?(n<1e11?n*1000:n):typeof value==='string'?Date.parse(value):0
+ const nanos=raw?._nanoseconds??raw?.nanoseconds
+ const extra=Number.isInteger(nanos)&&nanos>=0&&nanos<1e9?Math.floor(nanos/1e6):0
+ const t=Number.isFinite(n)?(n<1e11?n*1000+extra:n):Date.parse(value)
  return t>0&&Number.isFinite(new Date(t).getTime())?t:0
 }
 
