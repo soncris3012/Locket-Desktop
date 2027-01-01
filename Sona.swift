@@ -1051,6 +1051,7 @@ struct LocketView:View {
 import AVKit
 struct HistoryTile:View {
     let photo:RemotePhoto
+    var fitImage=false
     @State var loaded:URL?
     @State var pic:CGImage?
     @State var failed=false
@@ -1058,7 +1059,7 @@ struct HistoryTile:View {
         Color.white.opacity(0.07).aspectRatio(1,contentMode:.fit).overlay {
             GeometryReader { geo in
                 ZStack {
-                    if let pic=(loaded==photo.url ? pic : nil) ?? TileCache.images.object(forKey:photo.url as NSURL) {Image(decorative:pic,scale:1).resizable().scaledToFill()}
+                    if let pic=(loaded==photo.url ? pic : nil) ?? TileCache.images.object(forKey:photo.url as NSURL) {Image(decorative:pic,scale:1).resizable().aspectRatio(contentMode:fitImage ? .fit:.fill)}
                     else if failed {Image(systemName:"photo.badge.exclamationmark")}
                     else if photo.video == nil {ProgressView().controlSize(.small)}
                 }.frame(width:geo.size.width,height:geo.size.height).clipped()
@@ -1260,14 +1261,18 @@ struct Inbox:View {
     @State var draft=""
     @State var sendingChat=false
     @State var delivery=""
+    @State private var portrait:RemotePhoto?
     @ViewBuilder func avatar(_ t:ThreadSummary,_ size:CGFloat)->some View {
-        Group {
-            if let uid=t.recipient(account.me),let photo=account.avatars[uid] {
+        if let uid=t.recipient(account.me),let photo=account.avatars[uid] {
+            Button {portrait=photo} label:{
                 HistoryTile(photo:photo)
-            } else {
-                Text(String(title(t).prefix(1))).frame(width:size,height:size).background(pink.opacity(0.25))
-            }
-        }.frame(width:size,height:size).clipShape(Circle())
+                    .frame(width:size,height:size).clipShape(Circle()).contentShape(Circle())
+            }.buttonStyle(.plain).help("Xem ảnh đại diện")
+                .accessibilityLabel(Text("Xem ảnh đại diện của "+title(t)))
+        } else {
+            Text(String(title(t).prefix(1))).frame(width:size,height:size)
+                .background(pink.opacity(0.25)).clipShape(Circle())
+        }
     }
     func submit(_ t:ThreadSummary){
         guard !sendingChat,!draft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else{return}
@@ -1307,28 +1312,35 @@ struct Inbox:View {
                     if selected != nil && cursor != nil {Button("Tin cũ hơn"){Task{await load(more:true)}}.disabled(busy)}
                     if selected==nil {
                         ForEach(threads){t in
-                            Button {selected=t;cursor=nil;lines=[];reload=UUID()} label:{
-                                HStack {
-                                    avatar(t,46)
-                                    VStack(alignment:.leading,spacing:5) {
-                                        Text(title(t)).font(.headline).lineLimit(1)
-                                        Text(t.preview.isEmpty ? "Mở hội thoại":t.preview).foregroundStyle(.secondary).lineLimit(1)
-                                    }
-                                    Spacer()
-                                    if let time=t.time {Text(time,style:.relative).font(.caption)}
-                                }.padding(6).contentShape(Rectangle())
-                            }
+                            HStack {
+                                avatar(t,46)
+                                Button {selected=t;cursor=nil;lines=[];reload=UUID()} label:{
+                                    HStack {
+                                        VStack(alignment:.leading,spacing:5) {
+                                            Text(title(t)).font(.headline).lineLimit(1)
+                                            Text(t.preview.isEmpty ? "Mở hội thoại":t.preview).foregroundStyle(.secondary).lineLimit(1)
+                                        }
+                                        Spacer()
+                                        if let time=t.time {Text(time,style:.relative).font(.caption)}
+                                    }.frame(minHeight:46).contentShape(Rectangle())
+                                }.buttonStyle(.plain)
+                            }.padding(6)
                         }
                     } else {
                         ForEach(lines.reversed()){line in
                             let mine=line.sender==account.me
-                            VStack(alignment:mine ? .trailing:.leading,spacing:4){
-                                if let photo=line.photo {HistoryTile(photo:photo).frame(maxWidth:280).clipShape(RoundedRectangle(cornerRadius:35))}
-                                if !line.text.isEmpty {
-                                    Text(line.text).foregroundStyle(mine ? Color.black:Color.white).padding(.horizontal,15).padding(.vertical,10).background(mine ? Color.white.opacity(0.93):Color.white.opacity(0.12),in:RoundedRectangle(cornerRadius:21)).textSelection(.enabled)
+                            HStack(alignment:.bottom,spacing:8) {
+                                if !mine,let t=selected,t.recipient(account.me)==line.sender {
+                                    avatar(t,32)
                                 }
-                                if let time=line.time {Text(time.formatted()).font(.caption).foregroundStyle(.secondary)}
-                            }.frame(maxWidth:.infinity,alignment:mine ? .trailing:.leading)
+                                VStack(alignment:mine ? .trailing:.leading,spacing:4){
+                                    if let photo=line.photo {HistoryTile(photo:photo).frame(maxWidth:280).clipShape(RoundedRectangle(cornerRadius:35))}
+                                    if !line.text.isEmpty {
+                                        Text(line.text).foregroundStyle(mine ? Color.black:Color.white).padding(.horizontal,15).padding(.vertical,10).background(mine ? Color.white.opacity(0.93):Color.white.opacity(0.12),in:RoundedRectangle(cornerRadius:21)).textSelection(.enabled)
+                                    }
+                                    if let time=line.time {Text(time.formatted()).font(.caption).foregroundStyle(.secondary)}
+                                }.frame(maxWidth:.infinity,alignment:mine ? .trailing:.leading)
+                            }
                         }
                     }
                     if !busy && error.isEmpty && (selected==nil ? threads.isEmpty:lines.isEmpty){Text("Locket chưa trả về tin nhắn.")}
@@ -1343,6 +1355,15 @@ struct Inbox:View {
                     Button {submit(t)} label:{Image(systemName:"arrow.up.circle.fill").font(.title).foregroundStyle(pink)}.help("Gửi tin nhắn").disabled(draft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
                 }.padding(12).background(.white.opacity(0.09),in:Capsule()).overlay(Capsule().stroke(.white.opacity(0.22))).disabled(sendingChat)
             }
+        }.sheet(item:$portrait){photo in
+            VStack(spacing:14) {
+                HStack {
+                    Text("Ảnh đại diện").font(.headline)
+                    Spacer()
+                    Button("Đóng"){portrait=nil}.keyboardShortcut(.cancelAction)
+                }
+                HistoryTile(photo:photo,fitImage:true).frame(width:480,height:480)
+            }.padding(18)
         }.task(id:reload){
             await load(more:false)
             while !Task.isCancelled && error.isEmpty {
