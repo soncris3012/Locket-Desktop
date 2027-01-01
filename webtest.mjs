@@ -93,3 +93,60 @@ assert.ok(await publish(combined,'Test',session.idToken))
 globalThis.fetch=async()=>new Response('',{status:403})
 await assert.rejects(upload(clip,session),/403/)
 console.log('PASS MP4, cover, history confirmation and 403')
+
+// Reject empty or malformed chat acknowledgements without losing the draft
+assert.equal(accepted({},undefined),false)
+assert.equal(accepted({result:{data:{}}},undefined),false)
+assert.equal(accepted({msg_id:{}},'t'),false)
+assert.equal(accepted({result:{data:{msg_id:'m'}}},'t'),true)
+assert.equal(accepted({msg_id:'m',conversation_uid:'wrong'},'t'),false)
+assert.equal(accepted({result:{success:false,data:{msg_id:'m'}}},'t'),false)
+
+// Preserve zero-valued Firestore integers and handle invalid timestamps
+const values=decode({name:'docs/a',fields:{zero:{integerValue:0},empty:{stringValue:''},off:{booleanValue:false},bad:{timestampValue:'invalid'}}})
+assert.deepEqual(values,{id:'a',zero:0,empty:'',off:false,bad:null})
+
+// Keep viewer rows and reactions scoped to the selected moment
+const scoped=activity({canonical_uid:'here'},{views:[
+  {user_uid:'b',moment_uid:'other',reaction:'💛'},
+  {user_uid:'a',moment_uid:'here',reaction:'🔥'}
+]})
+assert.deepEqual(scoped.map(r=>[r.id,r.emoji]),[['a',['🔥']]])
+assert.throws(()=>activity({canonical_uid:'here'},{views:[{user_uid:'x',moment_uid:'other'}]}))
+
+// Do not turn malformed viewer timestamps or boolean counts into activity
+for(const invalid of [true,[],{},[1]]){
+  const [row]=viewers({views:[{uid:'a',last_viewed_at:invalid,view_count:invalid}]})
+  assert.equal(row.last,0)
+  assert.equal(row.count,null)
+}
+assert.equal(viewers({views:[{uid:'a',view_count:{value:'7'}}]})[0].count,7)
+
+// Match history confirmation against nested and outer authors, skipping corrupt records
+assert.equal(matches([{user:'other',moment:{...image}}],image,'test'),false)
+assert.equal(matches([null,{user:{uid:'test'},moment:{...combined}}],combined,'test'),true)
+assert.equal(matches([{user:'test',moment:{...combined,user:'other'}}],combined,'test'),false)
+
+// Retain millisecond ordering when viewers share a timestamp second
+const sameSecond=viewers({views:[
+  {uid:'earlier',last_viewed_at:{seconds:123,nanoseconds:1000000}},
+  {uid:'later',last_viewed_at:{_seconds:123,_nanoseconds:999999999}}
+]})
+assert.deepEqual(sameSecond.map(v=>v.last),[123999,123001])
+assert.equal(sameSecond[0].id,'later')
+
+// Use a newer observed view instead of an older last-view marker
+const updatedViews=viewers({views:[
+  {uid:'older',lastViewedAt:200},
+  {uid:'recent',lastViewedAt:100},
+  {uid:'recent',viewedAt:300}
+]})
+assert.deepEqual(updatedViews[0],{id:'recent',last:0,observed:300000,count:null})
+
+// Stop empty or mislabeled covers before starting an upload
+let attempts=0
+globalThis.fetch=async()=>{attempts++;throw Error("unexpected request")}
+await assert.rejects(upload(new Blob([],{type:'image/webp'}),session),/WebP/)
+await assert.rejects(upload(new Blob(['x'],{type:'image/jpeg'}),session),/WebP/)
+await assert.rejects(upload(new Blob([],{type:'video/mp4'}),session),/MP4/)
+assert.equal(attempts,0)

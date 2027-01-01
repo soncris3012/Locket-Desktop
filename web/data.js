@@ -3,8 +3,11 @@ export function unpack(x){
  if(x.arrayValue)return (x.arrayValue.values||[]).map(unpack)
  if(x.mapValue)return fields(x.mapValue.fields)
  if(x.referenceValue)return x.referenceValue.split('/').pop()
- if(x.timestampValue)return Date.parse(x.timestampValue)
- if(x.integerValue)return Number(x.integerValue)
+ if(x.timestampValue!=null){const t=Date.parse(x.timestampValue);return Number.isFinite(t)?t:null}
+ if(x.integerValue!=null){
+  const n=Number(x.integerValue)
+  return Number.isFinite(n)?n:null
+ }
  return x.stringValue??x.booleanValue??x.doubleValue??null
 }
 export function fields(f={}){return Object.fromEntries(Object.entries(f).map(([k,v])=>[k,unpack(v)]))}

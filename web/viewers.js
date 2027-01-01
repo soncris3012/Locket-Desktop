@@ -6,7 +6,7 @@ export function moment(d){
 export function ownID(m,me){
  return me&&m.user===me&&typeof m.canonical_uid==='string'&&!m.canonical_uid.includes('/')?m.canonical_uid:null
 }
-export function viewers(reply){
+export function viewers(reply,momentId){
  const root=reply?.result??reply,data=root?.data??root
  const list=data?.moment_views??data?.viewers??data?.views
  const count=data?.views_count??data?.count
@@ -19,27 +19,34 @@ export function viewers(reply){
  for(const item of list){
   const id=typeof item==='string'?item:item?.viewer_uid||item?.user_uid||item?.user?.uid||item?.user||item?.uid
   if(typeof id!=='string'||!id)continue
+  if(momentId&&item?.moment_uid&&item.moment_uid!==momentId)continue
   const row=result.get(id)??{id,last:0,observed:0,count:null}
   row.last=Math.max(row.last,asTime(item.last_viewed_at??item.lastViewedAt))
   row.observed=Math.max(row.observed,asTime(item.viewed_at??item.viewedAt))
   const total=item.view_count??item.views_count??item.viewCount
-  const n=Number(total?.value??total)
+  const raw=total?.value??total
+  const n=typeof raw==='number'||typeof raw==='string'&&/^\d+$/.test(raw)?Number(raw):NaN
   if(Number.isSafeInteger(n)&&n>0)row.count=Math.max(row.count||0,n)
   result.set(id,row)
  }
  if(list.length&&!result.size)throw Error('Không đọc được danh sách người xem.')
+ // An older server summary cannot describe the last view after a newer observation.
+ for(const row of result.values())if(row.observed>row.last)row.last=0
  return [...result.values()].sort((a,b)=>(b.last||b.observed)-(a.last||a.observed))
 }
 function asTime(raw){
  const value=raw?._seconds??raw?.seconds??raw
+ if(typeof value!=='string'&&typeof value!=='number')return 0
  const n=Number(value)
- const t=Number.isFinite(n)?(n<1e11?n*1000:n):typeof value==='string'?Date.parse(value):0
+ const nanos=raw?._nanoseconds??raw?.nanoseconds
+ const extra=Number.isInteger(nanos)&&nanos>=0&&nanos<1e9?Math.floor(nanos/1e6):0
+ const t=Number.isFinite(n)?(n<1e11?n*1000+extra:n):Date.parse(value)
  return t>0&&Number.isFinite(new Date(t).getTime())?t:0
 }
 
 export function activity(m,reply){
  const root=reply?.result??reply,data=root?.data??root
- const rows=new Map((reply?viewers(reply):[]).map(v=>[v.id,{...v,viewed:true,emoji:[]}]))
+ const rows=new Map((reply?viewers(reply,m.canonical_uid):[]).map(v=>[v.id,{...v,viewed:true,emoji:[]}]))
  function add(r,fallback){
   if(Array.isArray(r)){for(const v of r)add(v,fallback);return}
   if(!r||r.moment_uid&&r.moment_uid!==m.canonical_uid)return
@@ -60,6 +67,7 @@ export function activity(m,reply){
   }
   const list=src.moment_views??src.views??src.viewers
   if(Array.isArray(list))for(const v of list){
+   if(v?.moment_uid&&v.moment_uid!==m.canonical_uid)continue
    const uid=v?.viewer_uid||v?.user_uid||v?.user?.uid||v?.user||v?.uid
    if(uid)add(v.reaction??v.reactions??v.emoji,uid)
   }

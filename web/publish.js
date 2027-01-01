@@ -2,6 +2,7 @@ const imageStorage='https://firebasestorage.googleapis.com/v0/b/locket-img/o'
 const options={method:'POST',credentials:'omit',cache:'no-store',redirect:'error'}
 export async function upload(blob,{localId,idToken}){
  const movie=blob.type==='video/mp4'
+ if(!movie&&(blob.type!=='image/webp'||!blob.size))throw Error('Ảnh WebP trống hoặc sai định dạng.')
  if(movie&&(!blob.size||blob.size>10000000))throw Error('Video MP4 tối đa 10 MB.')
  const mime=movie?'video/mp4':'image/webp'
  const storage=movie?'https://firebasestorage.googleapis.com/v0/b/locket-video/o':imageStorage
@@ -34,9 +35,12 @@ export async function publish(image,text,token,opts={}){
 export function matches(items,image,uid){
  const filename=url=>decodeURIComponent(new URL(url).pathname).split('/').pop()
  return items.some(d=>{
+  if(!d||typeof d!=='object')return false
   const m=d.moment||d
+  const owner=m.user?.uid??m.user??d.user?.uid??d.user
+  if(owner&&owner!==uid)return false
   try{
-   if(image.video_url&&((m.user?.uid??m.user)!==uid||filename(m.video_url||m.videoUrl)!==filename(image.video_url)))return false
-   return (!m.user||(m.user?.uid??m.user)===uid)&&filename(m.thumbnail_url||m.thumbnailUrl)===filename(image.thumbnail_url)}catch{return false}
+   if(image.video_url&&(owner!==uid||filename(m.video_url||m.videoUrl)!==filename(image.video_url)))return false
+   return filename(m.thumbnail_url||m.thumbnailUrl)===filename(image.thumbnail_url)}catch{return false}
  })
 }
