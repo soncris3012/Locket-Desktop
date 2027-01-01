@@ -117,7 +117,7 @@ final class Api {
         return v.length()==0?null:v.opt(v.keys().next());
     }
     JSONObject page(String path,String order,String next)throws Exception{
-        String url="https://firestore.googleapis.com/v1/projects/locket-4252a/databases/"+(path.startsWith("history/")?"locket":"(default)")+"/documents/"+path+"?pageSize=60&orderBy="+Uri.encode(order+" desc");
+        String url="https://firestore.googleapis.com/v1/projects/locket-4252a/databases/"+(path.startsWith("history/")?"locket":"(default)")+"/documents/"+path+"?pageSize=60"+(order.isEmpty()?"":"&orderBy="+Uri.encode(order+" desc"));
         if(!next.isEmpty())url+="&pageToken="+Uri.encode(next);
         return json(url,access(),null);
     }

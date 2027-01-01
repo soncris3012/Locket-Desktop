@@ -87,15 +87,16 @@ public final class MainActivity extends Activity {
         catch(Exception e){runOnUiThread(()->{if(n==epoch)fail.apply(e);});}});
     }
     void screen(int id,String title){
-        stop();epoch++;mode=id;root.removeAllViews();skin(root,settings().getInt("style",0));
+        stop();epoch++;friendPending=false;mode=id;root.removeAllViews();skin(root,settings().getInt("style",0));
         if(id>=0){
             LinearLayout bar=box(true);
             bar.addView(button(id==2||id==3?"‹":"↻",()->{if(mode==2||mode==3)back();else open(mode);}));
             TextView head=text(title,19);head.setTypeface(Typeface.DEFAULT_BOLD);head.setSingleLine();flex(bar,head);
             if(id==0)bar.addView(button("▶ Phim",this::reel));
-            bar.addView(button("•••",()->new AlertDialog.Builder(this).setTitle("Sona").setItems(new String[]{"Giao diện và biểu tượng","Studio · Tổng kết, kỷ niệm và xuất album ↗","Đăng xuất"},(d,i)->{
+            bar.addView(button("•••",()->new AlertDialog.Builder(this).setTitle("Sona").setItems(new String[]{"Giao diện và biểu tượng","Kết bạn và lời mời","Studio · Tổng kết, kỷ niệm và xuất album ↗","Đăng xuất"},(d,i)->{
                 if(i==0){looks();return;}
-                if(i==1){memories();return;}
+                if(i==1){friendHub();return;}
+                if(i==2){memories();return;}
                 if(writing)return;
                 api.logout();api=new Api(this);cache.evictAll();rows.clear();names.clear();chat=peer="";grid=null;adapter=null;login();
             }).show()));root.addView(bar,-1,-2);
@@ -112,6 +113,109 @@ public final class MainActivity extends Activity {
         try{
             startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://sona-moments.vercel.app/memories.html")));
         }catch(ActivityNotFoundException e){toast("Cần trình duyệt để mở Sona Studio.");}
+    }
+    static String inviteURL(String raw){
+        String handle=raw.trim().replaceFirst("(?i)^(?:(?:https://)?locket[.]cam/|@)","").replaceFirst("/$","");
+        return handle.matches("[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,62}")?"https://locket.cam/"+handle:"";
+    }
+    void friendHub(){
+        LinearLayout panel=box(false);
+        panel.setPadding(dp(12),dp(8),dp(12),dp(8));
+        TextView share=button("Chia sẻ liên kết của tôi",()->{});
+        panel.addView(share,-1,-2);
+        Api client=api;
+        share.setOnClickListener(v->{
+            share.setEnabled(false);
+            job(()->{
+                JSONObject p=client.call("fetchUserV2",obj("user_uid",client.uid));
+                if(p.optJSONObject("user")!=null)p=p.optJSONObject("user");
+                else if(p.optJSONObject("profile")!=null)p=p.optJSONObject("profile");
+                return inviteURL(p.optString("username",""));
+            },url->{
+                share.setEnabled(true);
+                if(url.isEmpty()){toast("Chưa có tên người dùng Locket.");return;}
+                if(share.isAttachedToWindow())startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,url),"Kết bạn trên Locket"));
+            },e->{share.setEnabled(true);toast("Chưa tải được liên kết.");});
+        });
+        EditText link=input("locket.cam/tenban hoặc @tenban");
+        panel.addView(link,-1,-2);
+        panel.addView(button("Mở hồ sơ trong Locket ↗",()->{
+            String url=inviteURL(link.getText().toString());
+            if(url.isEmpty()){toast("Liên kết không hợp lệ.");return;}
+            try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}
+            catch(ActivityNotFoundException e){toast("Cần Locket hoặc trình duyệt.");}
+        }),-1,-2);
+        panel.addView(button("Lời mời đã nhận",()->friendList(0)),-1,-2);
+        panel.addView(button("Lời mời đã gửi",()->friendList(1)),-1,-2);
+        panel.addView(button("Quản lý bạn bè",()->friendList(2)),-1,-2);
+        ScrollView scroll=new ScrollView(this);scroll.addView(panel);
+        new AlertDialog.Builder(this).setTitle("Kết bạn Locket").setView(scroll).setNegativeButton("Đóng",null).show();
+    }
+    static Set<String> friendIDs(Api client,int kind)throws Exception{
+        String group=new String[]{"incoming_friend_requests","outgoing_friend_requests","friends"}[kind];
+        String cursor="";
+        Set<String> ids=new LinkedHashSet<>(),seen=new HashSet<>();
+        do{
+            if(!seen.add(cursor))throw new IOException();
+            JSONObject r=client.page("users/"+Uri.encode(client.uid)+"/"+group,"",cursor);
+            Api.check(r);
+            JSONArray docs=r.optJSONArray("documents");
+            if(docs!=null)for(int i=0;i<docs.length();i++){
+                JSONObject doc=docs.getJSONObject(i);
+                String path=doc.getString("name"),id=path.substring(path.lastIndexOf('/')+1);
+                if(kind==2){
+                    JSONObject fields=doc.optJSONObject("fields");
+                    JSONObject user=fields==null?null:fields.optJSONObject("user");
+                    if(user!=null)id=user.optString("stringValue",id);
+                }
+                if(!id.matches("[A-Za-z0-9_-]{1,128}"))throw new IOException();
+                if(!id.equals(client.uid))ids.add(id);
+            }
+            cursor=r.optString("nextPageToken","");
+        }while(!cursor.isEmpty());
+        return ids;
+    }
+    void friendList(int kind){
+        Api client=api;
+        LinearLayout list=box(false);
+        ScrollView scroll=new ScrollView(this);scroll.addView(list);
+        String title=new String[]{"Đã nhận","Đã gửi","Bạn bè"}[kind];
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(title).setView(scroll)
+            .setNeutralButton("Tải lại",(d,i)->friendList(kind)).setNegativeButton("Đóng",null).show();
+        list.addView(text("Đang tải…",15));
+        job(()->friendIDs(client,kind),ids->{
+            if(!dialog.isShowing())return;
+            list.removeAllViews();dialog.setTitle(title+" · "+ids.size());
+            if(ids.isEmpty())list.addView(text("Danh sách trống",15));
+            for(String id:ids){
+                TextView label=text("",16);name(label,id);list.addView(label,-1,-2);
+                LinearLayout controls=box(true);list.addView(controls,-1,-2);
+                if(kind==0)flex(controls,button("Chấp nhận",()->confirmFriend(dialog,kind,id,label,true)));
+                flex(controls,button(kind==2?"Hủy kết bạn":kind==1?"Thu hồi":"Từ chối",()->confirmFriend(dialog,kind,id,label,false)));
+            }
+        },e->{list.removeAllViews();list.addView(text("Chưa tải được danh sách từ Locket.",15));});
+    }
+    boolean friendPending;
+    void confirmFriend(AlertDialog list,int kind,String id,TextView label,boolean accept){
+        String title=accept?"Chấp nhận":kind==0?"Từ chối":kind==1?"Thu hồi":"Hủy kết bạn";
+        String suffix=id.substring(Math.max(0,id.length()-5));
+        new AlertDialog.Builder(this).setTitle(title+"?").setMessage(label.getText()+" · "+suffix+
+            (kind==2?"\nHai bạn sẽ không còn xem ảnh và nhắn tin với nhau.":""))
+            .setNegativeButton("Quay lại",null).setPositiveButton(title,(d,i)->{
+                if(friendPending||!list.isShowing())return;
+                friendPending=true;list.dismiss();
+                Api client=api;
+                toast("Đang kiểm tra với Locket…");
+                job(()->{
+                    if(!friendIDs(client,kind).contains(id))throw new IOException();
+                    JSONObject payload=obj("user_uid",id);
+                    if(!accept&&kind!=2)payload.put("direction",kind==0?"incoming":"outgoing");
+                    client.call(accept?"acceptFriendRequest":kind==2?"removeFriend":"deleteFriendRequest",payload);
+                    if(friendIDs(client,kind).contains(id)||accept&&!friendIDs(client,2).contains(id))throw new IOException();
+                    return true;
+                },ok->{friendPending=false;toast("Đã cập nhật.");friendList(kind);},
+                e->{friendPending=false;toast("Chưa xác nhận thay đổi. Hãy tải lại để kiểm tra.");});
+            }).show();
     }
     void login(){
         screen(-1,"");ScrollView scroll=new ScrollView(this);LinearLayout form=box(false);form.setPadding(dp(14),dp(20),dp(14),dp(20));
